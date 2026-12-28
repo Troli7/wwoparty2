@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WWO Party • Zatoka</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">◆　 ZATOKA　 /　 01</div>
+      <h1>WWO<br /><em>PARTY</em></h1>
+      <label for="nick">TWÓJ NICK</label>
+      <input
+        id="nick"
+        placeholder="Wpisz nick"
+        maxlength="16"
+        autocomplete="nickname"
+      />
+      <button class="gold" id="create">Stwórz pokój <span>＋</span></button>
+      <div class="row">
+        <input
+          id="code"
+          maxlength="6"
+          placeholder="KOD"
+          aria-label="Kod pokoju"
+        /><button id="join">Dołącz →</button>
+      </div>
+      <button id="solo">Trening z botami</button>
+      <p id="error" role="status"></p>
+    </main>
+    <div id="hud" hidden>
+      <div id="stats" hidden></div>
+      <div id="aim" hidden></div>
+      <div id="cue" hidden></div>
+      <div id="clock"><span></span></div>
+      <div id="roster"></div>
+      <header>
+        <div class="logo">WWO <span>PARTY</span></div>
+        <div class="mode"></div>
+      </header>
+      <section>
+        <b>✦</b> <span id="stat">Wybicia</span> <strong id="score">0</strong>
+      </section>
+      <nav>
+        <button id="sound" aria-label="Dźwięk"></button>
+        <button id="copy">Kopiuj link</button
+        ><button id="restart" title="Od nowa (R)">↻</button
+        ><button id="pause" title="Menu (Esc)">Ⅱ</button>
+      </nav>
+      <div id="match" hidden>
+        <div id="details"></div>
+        <div id="timer"></div>
+        <div id="card" hidden></div>
+        <div id="councilUi" hidden></div>
+        <button id="tailor" hidden>Garderoba</button>
+        <div id="hubInfo" hidden></div>
+        <div id="wardrobe" hidden>
+          <div id="turntable"></div>
+          <label>KOLOR POSTACI<div id="colorSwatches"></div></label
+          ><label>NAKRYCIE GŁOWY<select id="headgear"></select></label
+          ><label>UBRANIE<select id="suit"></select></label
+          ><label>SZAL<select id="scarf"></select></label
+          ><label>PLECY<select id="pack"></select></label
+          ><label>ŚLAD<select id="trail"></select></label
+          ><label>ZWYCIĘSTWO<select id="victory"></select></label
+          ><button id="shuffleLook">Losuj strój</button>
+        </div>
+        <div id="actions">
+          <div id="botBar" hidden>
+            <button id="remBot" type="button" title="Usuń bota">−</button
+            ><span id="botCount">🤖 0</span
+            ><button id="addBot" type="button" title="Dodaj bota">＋</button>
+          </div>
+          <select id="playlist" aria-label="Wybór rund"></select
+          ><button id="configBtn" hidden>⚙ Konfiguruj</button
+          ><button id="challengeBtn" hidden>🕯 Wyzwanie</button
+          ><button id="start"></button><button id="back" hidden>Lobby</button>
+        </div>
+        <div id="configModal" hidden>
+          <div class="cfg-head">
+            <div>
+              <h3>Konfiguracja meczu</h3>
+              <p class="cfg-sub">Wybierz liczbę rund oraz konkretne minigry (lub zostaw puste, aby losować ze wszystkich)</p>
+            </div>
+            <button id="configClose" aria-label="Zamknij">✕</button>
+          </div>
+          <div class="cfg-rounds">
+            <div class="cfg-stepper">
+              <span>Liczba rund:</span>
+              <button id="roundDec" type="button">−</button>
+              <input id="roundCount" type="number" min="1" max="77" value="8" />
+              <button id="roundInc" type="button">＋</button>
+            </div>
+            <div class="cfg-presets">
+              <button type="button" data-r="3">3 rundy</button>
+              <button type="button" data-r="5">5 rund</button>
+              <button type="button" data-r="8">8 rund</button>
+              <button type="button" data-r="12">12 rund</button>
+              <button type="button" data-r="20">20 rund</button>
+              <button type="button" data-r="77">Wszystkie (77)</button>
+            </div>
+          </div>
+          <div class="cfg-bar">
+            <div class="cfg-filters">
+              <button type="button" data-cat="all" class="active">Wszystkie (77)</button>
+              <button type="button" data-cat="classic">Klasyczne (25)</button>
+              <button type="button" data-cat="chaos">PvP / Eliminacja (32)</button>
+              <button type="button" data-cat="fpp">FPP (5)</button>
+              <button type="button" data-cat="team">Drużynowe (15)</button>
+            </div>
+            <div class="cfg-tools">
+              <button type="button" id="cfgSelectAll">Zaznacz widoczne</button>
+              <button type="button" id="cfgClear">Wyczyść</button>
+            </div>
+          </div>
+          <div id="gameGrid"></div>
+          <div class="cfg-foot">
+            <span id="configSummary">Losowe ze wszystkich · 8 rund</span>
+            <div class="cfg-foot-btns">
+              <button type="button" id="configDone">Zapisz wybór</button>
+              <button type="button" id="configStart" class="gold">Rozpocznij mecz ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="progress" hidden></div>
+      <div id="names"></div>
+      <div id="chat">
+        <div id="log"></div>
+        <input
+          id="msg"
+          placeholder="Enter · Napisz wiadomość"
+          maxlength="140"
+        />
+      </div>
+      <aside hidden>
+        <h1 id="heading">Pauza</h1>
+        <p id="desc"></p><div id="admin"></div>
+        <label
+          >Grafika
+          <select id="quality">
+            <option value="low">Niska</option>
+            <option value="medium">Zrównoważona</option>
+            <option value="high">Wysoka + efekty</option>
+          </select></label
+        >
+        <label
+          >Muzyka
+          <input id="musicVol" type="range" min="0" max="100" value="78"
+        /></label>
+        <label
+          >Efekty
+          <input id="sfxVol" type="range" min="0" max="100" value="90"
+        /></label>
+        <label><input id="showStats" type="checkbox" /> FPS i ping</label>
+        <button id="resume">Graj dalej</button
+        ><button id="exit">Wróć do menu</button>
+      </aside>
+      <footer>
+        <span><kbd>WASD</kbd> Ruch</span><span><kbd>Spacja</kbd> Skok</span
+        ><span><kbd>Shift</kbd> Szarża</span><span><kbd>LPM</kbd> Cios</span>
+      </footer>
+    </div>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>
