@@ -262,6 +262,10 @@ io.on("connection", (socket) => {
   socket.on("decree", (choice, version) => {
     if (room && player && Number.isInteger(choice)) room.game.voteDecree(player.id, choice, version);
   });
+  socket.on("dalgona", (data) => {
+    if (room && player && data && typeof data === "object")
+      room.game.dalgonaUpdate(player.id, data);
+  });
   socket.on("pick", (chosen) => {
     if (!room || !player || typeof chosen !== "string") return;
     if (!games.includes(chosen as Game)) return;

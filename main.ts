@@ -13,6 +13,7 @@ import { isTeamGame, isBossGame } from "./teamGames";
 import { isFpp, volley } from "./fpp";
 import { isGrand } from "./grandGames";
 import { isParty, keyboardWord } from "./partyGames";
+import { updateDalgonaUi, hideDalgonaUi } from "./dalgonaUi";
 import { guides, tips, isEvent, colors as eventColors } from "./events";
 import { crypt } from "./rules";
 import { eventView } from "./venues";
@@ -838,7 +839,13 @@ function eventScore(p: State[number], m: Match) {
     if (m.game === "blind_maze")
       return p.finishTime
         ? p.finishTime.toFixed(1) + " s"
-        : Math.max(0, Math.round(11 - p.z)) + " m";
+        : Math.max(0, Math.round(18 - p.z)) + " m";
+    if (m.game === "dalgona")
+      return p.finishTime
+        ? p.finishTime.toFixed(1) + " s"
+        : p.out
+          ? "💥"
+          : Math.min(100, Math.round(s.progress)) + "%";
     if(m.game==="roulette")return s.hp+"♥";
     if (m.game === "seesaw") return p.out ? "×" : "✓";
     if (m.game === "spotlight") return s.points + " 🔑";
@@ -2325,8 +2332,18 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
               ? `ZAPAMIĘTAJ ŚCIEŻKĘ!   •   ${Math.max(0, 0.5 - m.elapsed).toFixed(1)} s`
               : p.finishTime
                 ? `META! ${p.finishTime.toFixed(1)} s`
-                : `NIEWIDOMY LABIRYNT  •  ${Math.max(0, Math.round(11 - p.z))} / 22 m  •  LPM Pchnięcie`;
-          fill = m.elapsed < 0.5 ? (0.5 - m.elapsed) / 0.5 : Math.min(1, Math.max(0, (11 - p.z) / 22));
+                : `NIEWIDOMY LABIRYNT  •  ${Math.max(0, Math.round(18 - p.z))} / 36 m  •  LPM Pchnięcie`;
+          fill = m.elapsed < 0.5 ? (0.5 - m.elapsed) / 0.5 : Math.min(1, Math.max(0, (18 - p.z) / 36));
+          break;
+        case "dalgona":
+          text = p.finishTime
+            ? `✓ WYCIĘTO! (${p.finishTime.toFixed(1)} s)`
+            : p.out
+              ? "💥 CIASTKO PĘKŁO!"
+              : m.elapsed < 5
+                ? `WYBIERZ PUSZKĘ  •  ${Math.max(0, 5 - m.elapsed).toFixed(1)} s`
+                : `DALGONA  •  ${Math.min(100, Math.round(s.progress))}%  •  ${"♥".repeat(Math.max(0, s.hp))}`;
+          fill = m.elapsed < 5 ? (5 - m.elapsed) / 5 : Math.min(1, Math.max(0, s.progress / 100));
           break;
         case "team_penalty": {
           const t = m.shared.tiles;
@@ -2407,6 +2424,26 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
     penaltyButtons.forEach((btn, idx) =>
       btn.classList.toggle("picked", cur === idx),
     );
+  }
+  if (m?.phase === "play" && m.game === "dalgona" && !paused) {
+    updateDalgonaUi(
+      true,
+      m.elapsed,
+      m.seed,
+      me,
+      state,
+      (data) => socket.emit("dalgona", data),
+      (kind) =>
+        sfx(
+          kind === "pop"
+            ? "score"
+            : kind === "break"
+              ? "eliminate"
+              : kind,
+        ),
+    );
+  } else {
+    hideDalgonaUi();
   }
 }
 const penaltyPad = document.createElement("div");

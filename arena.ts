@@ -1150,7 +1150,8 @@ export function arena() {
           game === "hotfloor" ||
           game === "iceberg" ||
           game === "boulder" ||
-          game === "blind_maze") &&
+          game === "blind_maze" ||
+          game === "dalgona") &&
           alive.every((p) => p.finishTime));
     if (roundOver) {
       activeTwist = null;
@@ -1277,6 +1278,15 @@ export function arena() {
               ? 1
               : 1 + alive.filter((q) => q.metric < p.metric).length,
           );
+      }
+      if (game === "dalgona") {
+        // Bonus +30 pkt for finishing the hardest shape (Parasol, origin === 3)!
+        for (const p of players) {
+          if (p.finishTime > 0 && p.sim.origin === 3) {
+            p.delta += 30;
+            p.score += 30;
+          }
+        }
       }
       if(special()==="court"){
         const accused=players.find(p=>p.id===target);
@@ -2027,6 +2037,49 @@ export function arena() {
       for (const p of players) {
         reset(p);
         p.score = 0;
+      }
+    },
+    dalgonaUpdate(
+      id: number,
+      data: {
+        shape?: number;
+        progress?: number;
+        cracks?: number;
+        done?: boolean;
+        broken?: boolean;
+      },
+    ) {
+      if (phase !== "play" || game !== "dalgona") return;
+      const p = players.find((q) => q.id === id);
+      if (!p || p.out || p.bot) return;
+      const s = p.sim;
+      if (
+        typeof data.shape === "number" &&
+        Number.isInteger(data.shape) &&
+        data.shape >= 0 &&
+        data.shape <= 3 &&
+        s.origin < 0
+      ) {
+        s.origin = data.shape;
+      }
+      if (typeof data.progress === "number" && Number.isFinite(data.progress)) {
+        s.progress = Math.max(s.progress, Math.min(101, Math.round(data.progress)));
+      }
+      if (typeof data.cracks === "number" && Number.isInteger(data.cracks)) {
+        const clampedCracks = Math.max(0, Math.min(4, data.cracks));
+        s.hp = Math.min(s.hp, Math.max(0, 4 - clampedCracks));
+      }
+      if (data.broken) {
+        s.hp = 0;
+        if (s.clock <= 0) {
+          s.clock = 1.2;
+          burst({ x: s.x, y: 1.2, z: s.z }, 0xff4422);
+        }
+      }
+      if (data.done && s.hp > 0 && !p.finishTime) {
+        s.progress = 101;
+        p.finishTime = Math.max(0.1, seconds[game] - left);
+        burst({ x: s.x, y: 1.4, z: s.z }, 0xffdc42);
       }
     },
     skipToFinal() {

@@ -18,7 +18,7 @@ import {
   molePos,
   rouletteState, seaArena, balloonArena, balloonCover,
   rouletteCells, rouletteSize, captainBob, keyboardKeys, keyboardPitch,
-  keyboardWord, mazeCells, mazePitch, mazeStart, blindMazeGrid,
+  dalgonaSeat, keyboardWord, mazeCells, mazePitch, mazeStart, blindMazeGrid,
   rockZ, boulderLogZ,
   boulderLogLane,
   clockHands,
@@ -225,11 +225,91 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
     };
   }
 
+  if (game === "dalgona") {
+    const hall = group(root);
+    box(hall,0x21161b,0,-.22,0,44,.4,36);
+    box(hall,0x301c21,0,4,-9,36,9,.5);
+    for (let j=-6;j<=6;j++) {
+      box(hall,0x56352a,j*2.7,4,-8.6,.46,9,.6);
+      neon(hall,0xffac43,j*2.7,3,-8.26,.085,5.6,.09);
+      box(hall,0x704128,j*2.7,0,0,.045,.02,22);
+    }
+    for (const side of [-1,1]) {
+      const z = dalgonaSeat(side>0 ? 1 : 0).tableZ;
+      box(hall,0x482519,0,.78,z,17.4,.42,2.1);
+      for (let j=-2;j<=2;j++)
+        box(hall,j%2 ? 0x92502a : 0x804025,0,1,z+j*.4,17.5,.1,.39);
+      for (const edge of [-1,1]) {
+        box(hall,0xe3a040,0,.91,z+edge*1.05,17.5,.12,.08);
+        for (const x of [-8,0,8]) box(hall,0x37242a,x,.35,z+edge*.77,.46,.74,.46);
+      }
+      const lamp = new T.SpotLight(0xffbf65,155,16,1.02,.64);
+      lamp.position.set(0,8,z);
+      lamp.target.position.set(0,0,z);
+      root.add(lamp,lamp.target);
+    }
+    const seats = Array.from({length:10},(_,i)=>{
+      const {x,side,tableZ:z} = dalgonaSeat(i);
+      const hinge = side*.82;
+      box(hall,0x4a2c20,x,.36,z+side*2.12,1.42,.72,.44);
+      box(hall,0xa96833,x,.8,z+side*2.12,1.5,.2,.5);
+      mesh(hall,new T.CylinderGeometry(.79,.67,.085,32),0xb6a893,x,1.1,z);
+      mesh(hall,new T.TorusGeometry(.74,.045,6,32),0xffbd51,x,1.15,z).rotation.x=Math.PI/2;
+      box(hall,0x392c2b,x,.8,hinge,.55,1.6,.6);
+      mesh(hall,new T.CylinderGeometry(.32,.32,.94,12),0xa36b35,x,1.62,hinge).rotation.z=Math.PI/2;
+      const arm = group(root,x,1.62,hinge);
+      box(arm,0x984f25,0,0,side*1.18,.32,.32,2.36);
+      for (const d of [.45,1.68,1.93]) box(arm,0xe19a40,0,0,side*d,.39,.39,.13);
+      const reach = z-hinge;
+      box(arm,0x72371b,0,0,reach,1.45,.86,1.08);
+      for (const h of [-.45,.45]) box(arm,0x343038,0,h,reach,1.57,.14,1.19);
+      for (const u of [-.49,.49]) {
+        box(arm,0x514853,u,0,reach,.18,.94,1.14);
+        box(arm,0xffb33e,u,0,reach+side*.59,.1,.13,.06);
+      }
+      batchRigid(arm);
+      return {x,z,side,arm};
+    });
+    batchRigid(hall);
+    const cookies = instances(root,10,new T.CylinderGeometry(.5,.5,1,32));
+    const crumbs = instances(root,100);
+    return (m,players,me,t)=>{
+      skybox(0x170e17,26,52,0xffcc88);
+      view(0,16,13,0,1,.35,frame(24,16,19));
+      for (const {x,z,side,arm} of seats) {
+        const s = players.find(p=>!p.spectator && p.sim?.x===x && Math.sign(p.sim.z)===side)?.sim;
+        const age = s && s.hp<=0 ? 1.2-s.clock : -1;
+        const strike = age<0 ? 0 : age<.16 ? (age/.16)**3 :
+          age<.48 ? 1-.17*Math.sin((age-.16)*Math.PI/.32) :
+          .5+.5*Math.cos(Math.min(1,(age-.48)/.72)*Math.PI);
+        arm.rotation.x = -side*1.16*(1-strike);
+        if (!s) continue;
+        if (age<.16) {
+          const closed = !m.shared.tiles[0];
+          cookies.add(closed ? 0xb7844e : s.progress===101 ? 0xffdf69 : 0xed962e,
+            x,closed ? 1.25 : 1.2,z,closed ? 1.36 : 1.23,closed ? .21 : .11,closed ? 1.36 : 1.23);
+          if (!closed) for (let j=0;j<4-s.hp;j++) {
+            const a = j*2.4;
+            crumbs.add(0x702716,x+.42*Math.cos(a),1.26,z+.42*Math.sin(a),.34,.014,.034,-a);
+          }
+        } else {
+          const u = Math.min(1,(age-.16)*2.6);
+          for (let j=0;j<10;j++) {
+            const a = j*2.4, r = .3+u*(.42+.1*(j%4));
+            crumbs.add(0xd67a24,x+r*Math.cos(a),1.2+u*(1-u)*(2+j%3),z+r*Math.sin(a),.17,.085,.13,a+u*5);
+          }
+        }
+      }
+      cookies.flush();
+      crumbs.flush();
+    };
+  }
+
   if (game === "blind_maze") {
     const stone = group(root);
-    neon(stone,0x481569,0,-6,0,60,.2,65);
-    for (let i=0;i<54;i++) {
-      const x = (i%2 ? 1 : -1)*(8+roll(174,i)*8), z = roll(329,i)*36-17;
+    neon(stone,0x481569,0,-6,0,90,.2,mazeStart*2+46);
+    for (let i=0;i<82;i++) {
+      const x = (i%2 ? 1 : -1)*(8+roll(174,i)*8), z = (roll(329,i)*2-1)*(mazeStart+6);
       const h = 2+roll(32,i)*4;
       mesh(stone,new T.CylinderGeometry(.42,.95,h,5),0x241933,x,h/2-6,z);
       neon(stone,i%4 ? 0xac52fa : 0xff9941,x,h-6,z,.43,.18,.43);
@@ -250,12 +330,12 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
       }
     }
     batchRigid(stone);
-    const tiles = instances(root, 77*5);
+    const tiles = instances(root, mazeCells.length*5);
     const tint = new T.Color(), dark = new T.Color(0x40394f), aqua = new T.Color(0x28ffe3);
     let lastSeed: number | undefined, safe: number[] = [];
     return (m,players,me,t) => {
-      skybox(0x160d2b,34,72,0xffdbac);
-      view(0,30,17,0,0,-.6,frame(21,27,32));
+      skybox(0x160d2b,64,100,0xffdbac);
+      view(0,46,27,0,0,1.8,frame(23,2*mazeStart+5,51));
       if (lastSeed !== m.seed) safe = blindMazeGrid(lastSeed = m.seed);
       mazeCells.forEach(({x,z},i) => {
         const ticks = m.shared.tiles[i] ?? 0;

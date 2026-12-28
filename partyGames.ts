@@ -18,6 +18,7 @@ export const partyRules = {
   keyboard: ["Klawiatura", "Biegnij po klawiszach i wpisuj kolejne litery swojego słowa. Wygrywa gracz z największą liczbą słów!"],
   captain_says: ["Kapitan Mówi", "Powtórz końcowy sygnał kapitana. Uważaj na zmyłki! Błędna flaga lub brak odpowiedzi zatopi beczkę."],
   blind_maze: ["Niewidomy Labirynt", "Zapamiętaj turkusową ścieżkę i dotrzyj pierwszy do złotej bramy. Pułapka cofa na start. LPM odpycha rywali."],
+  dalgona: ["Dalgona", "Wybierz puszkę, wytnij kształt igłą i wypchnij go z ciastka. Czwarta rysa łamie ciastko!"],
   roulette: [
     "Komnata Zapadni",
     "Dwie szanse! 16 zapadni nad lawą! Obserwuj świecące ostrzeżenia i uciekaj na bezpieczne płyty przed otwarciem zapadni. Pchnięcie LPM działa!",
@@ -57,7 +58,8 @@ export const partyTimes: Record<PartyGame, number> = {
   spotlight: 55,
   keyboard: 55,
   captain_says: 55,
-  blind_maze: 55,
+  blind_maze: 68,
+  dalgona: 50,
   roulette: 52,
   boulder: 52,
   pendulum: 52,
@@ -84,6 +86,7 @@ export const partyControls: Record<PartyGame, [string, string][]> = {
   keyboard: [["WASD", "Bieg"], ["LPM / Spacja", "Wpisz literę"], ["Shift", "Zryw"]],
   captain_says: [["A / ←", "Czerwona flaga"], ["D / →", "Biała flaga"]],
   blind_maze: [["WASD", "Bieg"], ["LPM", "Pchnięcie"]],
+  dalgona: [["Mysz", "Igła"], ["Przytrzymaj LPM", "Cięcie / Wypchnij"], ["A / D lub Q / E", "Obrót ciastka"]],
   roulette: [
     ["WASD", "Bieg"],
     ["LPM", "Pchnięcie"],
@@ -129,6 +132,7 @@ export const partyTips: Record<PartyGame, string> = {
   keyboard: "Jasna zieleń wskazuje następną literę. Zła litera nie kasuje słowa.",
   captain_says: "Obserwuj obie ręce. Kapitan może zmienić flagę po 0,35 s. Każda fala wymaga nowego naciśnięcia.",
   blind_maze: "Ścieżka błyska dopiero po starcie na 0,5 s! Później szukaj gasnących śladów rywali.",
+  dalgona: "Wybierz jedną z 4 zakrytych puszek. Zwolnij LPM, gdy rośnie czerwone naprężenie! 4. rysa łamie ciastko. Ukończenie Parasola daje +30 pkt premii!",
   roulette: "Otwiera się 8, 10, 12, a potem 14 z 16 płyt. Ostrzeżenie skraca się z 1,7 do 0,85 s. Uciekaj na zielone!",
   boulder: "Tempo głazu szybko rośnie. Skacz nad kłodami i nie daj się przyblokować!",
   pendulum: "Długa wskazówka idzie zgodnie z zegarem, krótka przeciwnie. Po 20 s spadają dwa koła zębate naraz!",
@@ -183,15 +187,30 @@ export function keyboardWord(seed: number, playerId: number, wordIdx: number) {
   return words[Math.floor(roll(seed + playerId * 179, wordIdx) * words.length)];
 }
 
-export const mazeStart = 11;
-export const mazePitch = 2 * mazeStart / 11;
-export const mazeCells = Array.from({ length: 77 }, (_, i) => ({
-  x: (i % 7 - 3) * mazePitch, z: (5 - Math.floor(i / 7)) * mazePitch,
+export function dalgonaTinOrder(seed: number, playerId: number): number[] {
+  const order = [0, 1, 2, 3];
+  for (let i = 3; i > 0; i--) {
+    const j = Math.floor(roll(seed + playerId * 179, i) * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+export function dalgonaSeat(i: number) {
+  const side = i % 2 ? 1 : -1;
+  return { x: [0, -3.4, 3.4, -6.8, 6.8][Math.floor(i / 2)], side, tableZ: side * 3.2 };
+}
+
+export const mazeStart = 18;
+const mazeRows = 18;
+export const mazePitch = 2 * mazeStart / mazeRows;
+export const mazeCells = Array.from({ length: 7 * mazeRows }, (_, i) => ({
+  x: (i % 7 - 3) * mazePitch, z: mazeStart - (Math.floor(i / 7) + .5) * mazePitch,
 }));
 // Each row joins the entry column to the next row's entry by at most one lateral step.
 function mazeRoute(seed: number) {
   const columns = [1 + Math.floor(roll(seed, 17) * 5)];
-  for (let r = 0; r < 11; r++) {
+  for (let r = 0; r < mazeRows; r++) {
     const x = columns[r], v = roll(seed, 30 + r);
     columns.push(x + (x === 0 ? 1 : x === 6 ? -1 : v < .45 ? -1 : v < .9 ? 1 : 0));
   }
@@ -302,8 +321,12 @@ export function clockGears(seed: number, t: number) {
 export const ports=[[0,-6.2],[8.6,0],[0,6.2],[-8.6,0]];
 export function initPartyBoard(seed: number, g: PartyGame) {
   const b = board();
+  if (g === "dalgona") {
+    b.tiles = [0];
+    return b;
+  }
   if (g === "keyboard" || g === "captain_says" || g === "blind_maze") {
-    b.tiles = g === "captain_says" ? [0, 0, 0, 1, 0, 0] : g === "blind_maze" ? Array(77).fill(0) : [];
+    b.tiles = g === "captain_says" ? [0, 0, 0, 1, 0, 0] : g === "blind_maze" ? Array(mazeCells.length).fill(0) : [];
     return b;
   }
   if(g==="corsairs"||g==="smuggle"){
@@ -375,7 +398,14 @@ export function spawnParty(g: PartyGame, s: Driver["sim"], i: number, n: number)
   s.origin = 0;
   s.levels = [];
 
-  if (g === "keyboard") {
+  if (g === "dalgona") {
+    const { x, side, tableZ } = dalgonaSeat(i);
+    s.x = x;
+    s.z = tableZ + side * 1.65;
+    s.angle = side > 0 ? Math.PI : 0;
+    s.origin = -1;
+    s.hp = 4;
+  } else if (g === "keyboard") {
     s.x = (i - (n - 1) / 2) * 1.6;
     s.z = 3.95;
     s.levels = [-1];
@@ -477,6 +507,46 @@ export function simulateParty<P extends Driver>(
   const held = (p: P, k: string, a: string) =>
     Number(p.keys.has(k) || p.keys.has(a));
 
+  if (game === "dalgona") {
+    b.tiles[0] = Number(t >= 5);
+    for (const p of players) {
+      const s = p.sim, ai = seed + p.id * 179;
+      if (s.origin < 0) {
+        if (t >= 5) s.origin = dalgonaTinOrder(seed, p.id)[0];
+        else if (p.bot && t > 1 + (p.id % 4) * .6)
+          s.origin = dalgonaTinOrder(seed, p.id)[Math.floor(roll(ai, 4) * 4)];
+      }
+      if (t >= 5 && !p.finishTime) {
+        if (t >= 49.8) s.hp = 0;
+        else if (p.bot && s.hp > 0) {
+          const duration = [16, 20, 26, 33][s.origin] + roll(ai, 5) * [6, 6, 8, 9][s.origin];
+          s.progress = Math.min(100, s.progress + 100 * dt / duration);
+          // One independent crack opportunity in each quarter of the contour.
+          const quarter = s.charge;
+          if (quarter < 4 && s.progress >= quarter * 25 + 6 + roll(ai, 6 + quarter) * 17) {
+            s.charge++;
+            if (roll(ai, 10 + quarter) < .41 + .075 * s.origin) s.hp--;
+          }
+          if (s.hp > 0 && s.progress >= 100) {
+            s.progress = 101;
+            p.finishTime = t;
+            fx({ x: s.x, y: 1.2, z: s.z }, 0xffdc42);
+          }
+        }
+        if (s.hp <= 0) {
+          // A client event may already have started the slam in arena.ts.
+          if (!s.clock && !s.delay) {
+            s.clock = 1.2;
+            fx({ x: s.x, y: 1.2, z: s.z }, 0xff4422);
+          } else s.clock = Math.max(0, s.clock - dt);
+          s.delay = 1;
+        }
+      }
+      p.metric = p.finishTime > 0 ? p.finishTime : 1000 - s.progress;
+    }
+    return [];
+  }
+
   if (game === "captain_says") {
     const { phase, shown, real, wave, age, window, bluff } = captainState(seed, t);
     const resolve = phase === 3 && (b.tiles[0] !== 3 || b.tiles[3] !== wave);
@@ -536,7 +606,7 @@ export function simulateParty<P extends Driver>(
           // Align on the current row before turning into the next corridor.
           const row = Math.max(-1, Math.floor((mazeStart - s.z) / mazePitch));
           const center = mazeStart - (row + .5) * mazePitch;
-          const error = roll(seed + 47*p.id, s.origin * 13 + row) < .035;
+          const error = roll(seed + 47*p.id, s.origin * (mazeRows + 1) + row) < .035;
           const column = route[row+1] ?? 3;
           const mistake = error && row >= 0 ? (column === 6 ? -1 : 1) : 0;
           const target = (column - 3 + mistake) * mazePitch;

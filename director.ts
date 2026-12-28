@@ -179,7 +179,10 @@ export type SfxKind =
   | "hurt"
   | "card_hover"
   | "card_burn"
-  | "gala_win";
+  | "gala_win"
+  | "crunch"
+  | "crack"
+  | "tin";
 export function sfx(kind: SfxKind, pitchJitter = 1) {
   if (!audio || !sfxBus || muted) return;
   const j = pitchJitter * (0.96 + Math.random() * 0.08);
@@ -264,6 +267,18 @@ export function sfx(kind: SfxKind, pitchJitter = 1) {
         oscVoice(n, n * 1.005, 0.42, 0.075, "triangle", i * 0.075, 0.008);
         oscVoice(n * 2, n * 2, 0.32, 0.035, "sine", i * 0.075 + 0.02, 0.008);
       });
+      break;
+    case "crunch":
+      noiseBurst(0.06, 0.085, 3200 * j, 1.8, "bandpass");
+      oscVoice(880 * j, 420 * j, 0.045, 0.03, "square", 0, 0.002);
+      break;
+    case "crack":
+      noiseBurst(0.14, 0.16, 1900 * j, 1.1, "highpass");
+      oscVoice(460 * j, 110 * j, 0.14, 0.12, "sawtooth", 0, 0.003);
+      break;
+    case "tin":
+      oscVoice(740 * j, 1120 * j, 0.11, 0.065, "triangle", 0, 0.004);
+      noiseBurst(0.05, 0.05, 4100 * j, 2.2, "highpass");
       break;
   }
 }
@@ -772,6 +787,7 @@ const styleOf: Record<string, Style> = {
   spotlight: "tension",
   roulette: "tension",
   blind_maze: "tension",
+  dalgona: "tension",
   watch: "tension",
   beach: "tension",
   team_bomb: "tension",
