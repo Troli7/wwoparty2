@@ -14,6 +14,8 @@ import { isFpp, volley } from "./fpp";
 import { isGrand } from "./grandGames";
 import { isParty, keyboardWord } from "./partyGames";
 import { isAction } from "./actionGames";
+import { isTactics } from "./tacticsGames";
+import { updateTacticsUi, hideTacticsUi } from "./tacticsUi";
 import { updateDalgonaUi, hideDalgonaUi } from "./dalgonaUi";
 import { guides, tips, isEvent, colors as eventColors } from "./events";
 import { crypt } from "./rules";
@@ -818,6 +820,7 @@ function placeLabel(el: HTMLElement, ndcX: number, ndcY: number) {
 function eventScore(p: State[number], m: Match) {
   const s = p.sim!;
   if (isTeamGame(m.game)) {
+    if (m.game === "boss_prophunt") return p.team === 2 ? s.hp + " ⚡" : p.out ? "×" : "✓";
     if(m.game==="boss_sniper")return p.team===2?s.points+" ×":Math.max(0,s.hp)+"♥";
     if (m.game === "boss_titan" || m.game === "boss_dragon")
       return `${Math.max(0, s.hp)}♥`;
@@ -826,6 +829,12 @@ function eventScore(p: State[number], m: Match) {
     if (m.game === "team_bomb")
       return `${m.shared.tiles[31 + p.team] ?? 0}`;
     return `${Math.round(m.shared.tiles[p.team - 1] ?? 0)}`;
+  }
+  if (isTactics(m.game)) {
+    if (m.game === "bounty_hunt") return s.points + " · " + s.hp + "♥";
+    if (m.game === "roulette_gun") return p.out ? "💥" : s.points + " pkt";
+    if (m.game === "defuse") return p.out ? "💥" : s.charge.toFixed(1) + "s";
+    if (m.game === "auction") return s.points + " pkt · " + s.origin + "🪙";
   }
   if (isAction(m.game)) {
     if (m.game === "derby") return s.hp + "♥ · " + s.points + " ×";
@@ -1543,7 +1552,8 @@ function display(m: Match) {
       boss_dragon:["Rycerz · podejdź do balisty i naciśnij LPM","Smok · A/D lot, LPM ogień, Spacja pocisk"],
       boss_titan:["Łowca · LPM strzał, Spacja skok","Tytan · LPM cios, Spacja fala, Q erupcja, Shift pancerna szarża"],
       boss_tag:["Ocalały · unikaj kontaktu","Pierwszy Cień · dotknij ocalałych"],
-      boss_sniper:["Uciekinier · dotrzyj do bramy","Snajper · WASD celownik, LPM strzał"]
+      boss_sniper:["Uciekinier · dotrzyj do bramy","Snajper · WASD celownik, LPM strzał"],
+      boss_prophunt:["Uciekinier · Spacja zamiana w przedmiot, Shift zryw","Łowca · LPM atak (6 ładunków, pudło zabiera ładunek!)"]
     } as Record<string,string[]>)[m.game][self?.team===2?1:0]);
     if(m.special==="glove")line("p","⚔ "+state.filter(p=>!p.spectator).map(p=>p.name).join(" kontra ")+" · 100 pkt"+(self?.spectator?" · Oglądasz pojedynek":""));
     if(m.special==="court")line("p","Sąd ostateczny · "+(state.find(p=>p.id===m.target)?.name??"—")+" musi wygrać, by zachować wszystkie punkty. Inaczej traci do 25 pkt.");
@@ -2390,6 +2400,33 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
           text = `WYBURZANIE  •  ${"♥".repeat(Math.max(0, s.hp))}  •  LPM DYNAMIT · SPACJA SKOK`;
           fill = Math.max(0, 1 - s.clock / 1.4);
           break;
+        case "boss_prophunt":
+          text =
+            p.team === 2
+              ? `ŁOWCA  •  ŁADUNKI ${"⚡".repeat(Math.max(0, s.hp))}  •  LPM UDERZ`
+              : `UCIEKINIER  •  ${s.origin > 0 ? "UKRYTY JAKO PRZEDMIOT" : "POSTAĆ"}  •  SPACJA ZAMIANA`;
+          fill = p.team === 2 ? s.hp / 6 : 1;
+          break;
+        case "bounty_hunt": {
+          const tgt = state.find((q) => q.id === s.origin);
+          const arrow = tgt
+            ? "↑↗→↘↓↙←↖"[((Math.round((Math.atan2(tgt.x - p.x, p.z - tgt.z) * 4) / Math.PI) % 8) + 8) % 8]
+            : "•";
+          text = tgt
+            ? `CEL: ${tgt.name} (${arrow})  •  ${s.points} pkt  •  ${"♥".repeat(Math.max(0, s.hp))}  •  LPM ATAK`
+            : `ŁOWCA GŁÓW  •  ${s.points} pkt`;
+          break;
+        }
+        case "roulette_gun":
+          text = `ROSYJSKA RULETKA  •  KOMORY ${m.shared.tiles[2] ?? 6}/6  •  ${s.points} pkt`;
+          break;
+        case "defuse":
+          text = `BOMBA: ${Math.max(0, s.charge).toFixed(1)} s  •  ${s.points} pkt`;
+          fill = Math.min(1, Math.max(0, s.charge / 22));
+          break;
+        case "auction":
+          text = `LICYTACJA ${m.shared.tiles[0] ?? 1}/5  •  ${s.points} pkt  •  ${s.origin} żetonów`;
+          break;
         case "team_penalty": {
           const t = m.shared.tiles;
           const rG = t[0] ?? 0, bG = t[1] ?? 0, rK = t[2] ?? 0, bK = t[3] ?? 0;
@@ -2490,6 +2527,25 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
     );
   } else {
     hideDalgonaUi();
+  }
+  if (
+    m?.phase === "play" &&
+    (m.game === "roulette_gun" || m.game === "defuse" || m.game === "auction") &&
+    !paused
+  ) {
+    updateTacticsUi(
+      m.game,
+      true,
+      m.elapsed,
+      m.seed,
+      me,
+      m.shared.tiles,
+      state,
+      (data) => socket.emit("tactics", data),
+      (kind) => sfx(kind),
+    );
+  } else {
+    hideTacticsUi();
   }
 }
 const penaltyPad = document.createElement("div");
@@ -2740,7 +2796,8 @@ renderer.setAnimationLoop((now) => {
     }
     if (
       mode &&
-      ["deep", "rally", "stack", "tron", "bumper", "derby", "fishing", "balloon","corsairs"].includes(mode)
+      ["deep", "rally", "stack", "tron", "bumper", "derby", "fishing", "balloon","corsairs"].includes(mode) ||
+      (mode === "boss_prophunt" && !!p?.sim && p.sim.origin > 0)
     ) {
       m.root.visible = m.marker.visible = false;
       m.label.hidden = true;

@@ -10,7 +10,7 @@ export function suit(id:Game){
   if(/lava|forge|duel|meteor|hotfloor|cannon|demolition|derby/.test(id))return ["#ffb044","#852e10","ŻYWIOŁ","✹"];
   if(/beach|corsairs|fishing|driftshaft|smuggle|captain_says|sinking_ship|sky_drop|train_heist/.test(id))return ["#59e4fa","#054c65","PRZYGODA","⚓"];
   if(/mill|boulder|fireflies|beacon|maze|blind_maze|bow/.test(id))return ["#bee978","#25482b","DZICZ","♠"];
-  if(/castle|king|crown|shield|gladiator|ronin|blade|sumo|dalgona|glass_bridge/.test(id))return ["#ffdd80","#704020","ARENA","⚔"];
+  if(/castle|king|crown|shield|gladiator|ronin|blade|sumo|dalgona|glass_bridge|bounty_hunt|roulette_gun|defuse|auction/.test(id))return ["#ffdd80","#704020","ARENA","⚔"];
   return ["#d5a5ff","#492763","WYZWANIE","✦"];
 }
 

@@ -29,6 +29,7 @@ import { duelCover,isGrand, initGrandBoard } from "./grandGames";
 import { isParty, initPartyBoard } from "./partyGames";
 import { isPartyTeam, initPartyTeamBoard } from "./partyTeamGames";
 import { isAction, initActionBoard } from "./actionGames";
+import { isTactics, initTacticsBoard, handleTacticsAction } from "./tacticsGames";
 import { barriers, getCrates } from "./events";
 import { pilot, simulate, type Shot } from "./simulation";
 import { isEvent } from "./events";
@@ -610,7 +611,9 @@ export function arena() {
               ? initPartyTeamBoard(seed, game)
               : isAction(game)
                 ? initActionBoard(seed, game)
-                : initBoard(seed, game, active.length);
+                : isTactics(game)
+                  ? initTacticsBoard(seed, game)
+                  : initBoard(seed, game, active.length);
     layout = barriers(seed);
     coverMap = getCrates(seed);
     ball.setEnabled(false);
@@ -2085,6 +2088,13 @@ export function arena() {
         p.finishTime = Math.max(0.1, seconds[game] - left);
         burst({ x: s.x, y: 1.4, z: s.z }, 0xffdc42);
       }
+    },
+    tacticsAction(
+      id: number,
+      data: { action: string; targetId?: number; amount?: number },
+    ) {
+      if (phase !== "play" || !isTactics(game)) return;
+      handleTacticsAction(game, live(), shared, id, data, burst);
     },
     skipToFinal() {
       if (!challenge || players.length < 2 || phase === "lobby" || phase === "final" || round >= challengeRounds)

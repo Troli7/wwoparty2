@@ -51,12 +51,13 @@ export const teamRules = {
 
 export type TeamGame = keyof typeof teamRules;
 export const isCoreTeamGame = (g: string): g is TeamGame => Object.hasOwn(teamRules, g);
-export const isTeamGame = (g: string) => isCoreTeamGame(g) || isPartyTeam(g);
+export const isTeamGame = (g: string) => isCoreTeamGame(g) || isPartyTeam(g) || g === "boss_prophunt";
 export const isBossGame = (g: string) =>
   g === "boss_titan" ||
   g === "boss_sniper" ||
   g === "boss_tag" ||
-  g === "boss_dragon";
+  g === "boss_dragon" ||
+  g === "boss_prophunt";
 
 export const teamTimes: Record<TeamGame, number> = {
   tug: 42,

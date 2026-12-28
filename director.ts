@@ -391,6 +391,7 @@ const woodSurface = new Set([
   "duel",
   "seesaw",
   "captain_says",
+  "boss_prophunt",
 ]);
 const metalSurface = new Set([
   "lava",
@@ -804,6 +805,11 @@ const styleOf: Record<string, Style> = {
   glass_bridge: "tension",
   sinking_ship: "tension",
   demolition: "tension",
+  boss_prophunt: "tension",
+  bounty_hunt: "tension",
+  roulette_gun: "tension",
+  defuse: "tension",
+  auction: "tension",
   watch: "tension",
   beach: "tension",
   team_bomb: "tension",
