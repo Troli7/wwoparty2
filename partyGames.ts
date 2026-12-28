@@ -128,7 +128,7 @@ export const partyTips: Record<PartyGame, string> = {
   spotlight: "Złote skrzynie dają cień, ale uważaj — 1,85 sekundy w świetle reflektora eliminuje z gry.",
   keyboard: "Jasna zieleń wskazuje następną literę. Zła litera nie kasuje słowa.",
   captain_says: "Obserwuj obie ręce. Kapitan może zmienić flagę po 0,35 s. Każda fala wymaga nowego naciśnięcia.",
-  blind_maze: "Masz 2,8 s na zapamiętanie drogi. Później szukaj gasnących śladów rywali.",
+  blind_maze: "Ścieżka błyska dopiero po starcie na 0,5 s! Później szukaj gasnących śladów rywali.",
   roulette: "Otwiera się 8, 10, 12, a potem 14 z 16 płyt. Ostrzeżenie skraca się z 1,7 do 0,85 s. Uciekaj na zielone!",
   boulder: "Tempo głazu szybko rośnie. Skacz nad kłodami i nie daj się przyblokować!",
   pendulum: "Długa wskazówka idzie zgodnie z zegarem, krótka przeciwnie. Po 20 s spadają dwa koła zębate naraz!",

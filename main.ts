@@ -2321,12 +2321,12 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
         }
         case "blind_maze":
           text =
-            m.elapsed < 2.8
-              ? `ZAPAMIĘTAJ ŚCIEŻKĘ!   •   ${Math.max(0, 2.8 - m.elapsed).toFixed(1)} s`
+            m.elapsed < 0.5
+              ? `ZAPAMIĘTAJ ŚCIEŻKĘ!   •   ${Math.max(0, 0.5 - m.elapsed).toFixed(1)} s`
               : p.finishTime
                 ? `META! ${p.finishTime.toFixed(1)} s`
                 : `NIEWIDOMY LABIRYNT  •  ${Math.max(0, Math.round(11 - p.z))} / 22 m  •  LPM Pchnięcie`;
-          fill = m.elapsed < 2.8 ? (2.8 - m.elapsed) / 2.8 : Math.min(1, Math.max(0, (11 - p.z) / 22));
+          fill = m.elapsed < 0.5 ? (0.5 - m.elapsed) / 0.5 : Math.min(1, Math.max(0, (11 - p.z) / 22));
           break;
         case "team_penalty": {
           const t = m.shared.tiles;

@@ -260,7 +260,7 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
       mazeCells.forEach(({x,z},i) => {
         const ticks = m.shared.tiles[i] ?? 0;
         const flash = Math.max(0,-ticks/22);
-        const light = t < 2.8 && safe[i] ? 1 : Math.max(0,ticks/90)*.38;
+        const light = m.phase === "play" && t < 0.5 && safe[i] ? 1 : Math.max(0,ticks/90)*.38;
         const y = -.42*flash;
         tiles.add(flash ? 0xff502c : light ? 0x12bbbc : 0x201e32,x,y-.38,z,mazePitch-.04,.6,mazePitch-.04);
         tiles.add(flash ? 0xb23b34 : tint.copy(dark).lerp(aqua,light).getHex(),x,y-.1,z,mazePitch-.17,.2,mazePitch-.17);
