@@ -4,6 +4,10 @@ import { clamp } from "./events";
 import { roll, board } from "./festival";
 
 export const partyTeamRules = {
+  team_penalty: [
+    "Rzuty Karne Drużynowe",
+    "Strzelec i bramkarz mają 4 sekundy na wybór strefy. Jeśli wybiorą tę samą, bramkarz broni! Po pięciu kolejkach przy remisie gracie do rozstrzygnięcia.",
+  ],
   team_basket: [
     "Koszykówka Chaosu",
     "Drużynowa koszykówka! Podnieś piłkę, rzucaj do wrogiego kosza (LPM / Spacja — 2 pkt z bliska, 3 pkt z dystansu!) i odbieraj piłkę rywalom!",
@@ -27,6 +31,7 @@ export const isPartyTeam = (g: string): g is PartyTeamGame =>
   Object.hasOwn(partyTeamRules, g);
 
 export const partyTeamTimes: Record<PartyTeamGame, number> = {
+  team_penalty: 95,
   team_basket: 58,
   team_heist: 58,
   team_bridge: 58,
@@ -34,6 +39,12 @@ export const partyTeamTimes: Record<PartyTeamGame, number> = {
 };
 
 export const partyTeamControls: Record<PartyTeamGame, [string, string][]> = {
+  team_penalty: [
+    ["W + A / W + D", "Lewy / prawy górny róg"],
+    ["A / D", "Lewy / prawy dolny róg"],
+    ["W / Spacja", "Środek"],
+    ["LPM / F", "Zatwierdź wybór"],
+  ],
   team_basket: [
     ["WASD", "Bieg"],
     ["LPM / Spacja", "Rzut do kosza / Odbiór"],
@@ -58,6 +69,7 @@ export const partyTeamControls: Record<PartyTeamGame, [string, string][]> = {
 };
 
 export const partyTeamTips: Record<PartyTeamGame, string> = {
+  team_penalty: "Pierwszy gracz drużyny broni, pozostali strzelają na zmianę. W pojedynku 1 na 1 pełnisz obie role. Zmieniaj rogi, żeby zmylić rywala!",
   team_basket: "Czerwoni rzucają do prawego kosza, Niebiescy do lewego. Przebiegnij z piłką 2 m. Zasięg 7,5 m. Obrońca w promieniu 1,5 m blokuje rzut z dystansu. Po koszu piłkę dostają rywale.",
   team_heist: "Gdy niesiesz sztabkę, biegniesz wolniej — osłaniaj kolegę z drużyny albo zakradnij się do wozu rywali!",
   team_bridge: "Z pustymi rękami wciśnij LPM w oznaczonym kręgu przy moście wroga, by zerwać przęsło. Wróć na środek przed kolejnym sabotażem.",
@@ -108,7 +120,12 @@ export function relayCheckpoint(idx: number) {
 
 export function initPartyTeamBoard(seed: number, g: PartyTeamGame) {
   const b = board();
-  if (g === "team_basket") {
+  if (g === "team_penalty") {
+    // Goals, attempts, attacking side, shooter/keeper IDs, phase, ticks,
+    // revealed targets, outcome, shooter/keeper locks.
+    b.tiles = [0, 0, 0, 0, 1, -1, -1, 0, penalty.aim, -1, -1, 0, 0, 0];
+    b.ore = [{ x: 0, z: penalty.spot, index: 25 }];
+  } else if (g === "team_basket") {
     // tiles: [redPts, bluePts, holderId(-1=free), shotTimer, shotTeam, shotVal]
     b.tiles = [0, 0, -1, 0, 0, 0];
     // ore[0] = ball pos {x, z, index: y*100}
@@ -167,7 +184,11 @@ export function spawnPartyTeam(
   const side = team === 1 ? -1 : 1;
   const row = rowOffset(i, size);
 
-  if (g === "team_basket" || g === "team_heist") {
+  if (g === "team_penalty") {
+    s.guard = 0;
+    s.origin = 2;
+    penaltyPosition(s, team, i, team === 1 && i === (size > 1 ? 1 : 0), team === 2 && i === 0);
+  } else if (g === "team_basket" || g === "team_heist") {
     s.x = side * 6.2;
     s.z = row * 1.9;
     s.angle = side < 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -191,6 +212,129 @@ export function spawnPartyTeam(
   }
 }
 
+export const penalty = {
+  spot: 5.5, line: -5.5, aim: 240, flight: 57, result: 69,
+  zones: [
+    { x: -3.2, y: 2.85 }, { x: 3.2, y: 2.85 }, { x: 0, y: 1.65 },
+    { x: -3.2, y: .65 }, { x: 3.2, y: .65 },
+  ],
+} as const;
+
+function penaltyPosition(s: Driver["sim"], team: number, slot: number, shoots: boolean, keeps: boolean) {
+  const side = team === 1 ? -1 : 1;
+  s.x = shoots ? -.44 : keeps ? 0 : side * 8.6;
+  s.y = .68;
+  s.z = shoots ? penalty.spot + .78 : keeps ? penalty.line : 6.8 - slot * 1.65;
+  s.angle = shoots ? Math.PI : keeps ? 0 : -side * Math.PI / 2;
+}
+
+function simulatePenalty<P extends Driver>(
+  players: P[], b: ReturnType<typeof board>,
+  fx: (pos: { x: number; y: number; z: number }, color: number) => void,
+): P[] {
+  const a = b.tiles, ball = b.ore[0];
+  const next = a[7] === 2 && --a[8] === 0;
+  if (next) a[4] = 3 - a[4];
+  let shooter = players.find(p => p.id === a[5]);
+  let keeper = players.find(p => p.id === a[6]);
+  if (next || !shooter || !keeper) {
+    const attackers = players.filter(p => p.team === a[4]);
+    shooter = attackers.length > 1 ? attackers[1 + a[a[4] + 1] % (attackers.length - 1)] : attackers[0];
+    keeper = players.find(p => p.team === 3 - a[4]);
+    if (!shooter || !keeper) return [];
+    a[5] = shooter.id;
+    a[6] = keeper.id;
+    a[7] = 0;
+    a[8] = penalty.aim;
+    a[9] = a[10] = -1;
+    a[11] = a[12] = a[13] = 0;
+    ball.x = 0;
+    ball.z = penalty.spot;
+    ball.index = 25;
+    for (const p of players) {
+      penaltyPosition(p.sim, p.team, p.sim.slot, p === shooter, p === keeper);
+      p.face = p.sim.angle;
+      p.sim.origin = 2;
+      if (p.bot) p.sim.clock = 48 + Math.floor(Math.random() * 49);
+    }
+    if (next) return [];
+  }
+  if (a[7] === 0) {
+    for (const p of players) {
+      const click = p.aim;
+      p.aim = 0;
+      const lock = p === shooter ? 12 : p === keeper ? 13 : 0;
+      if (!lock || a[lock]) continue;
+      if (p.bot) {
+        if (--p.sim.clock <= 0) {
+          const r = Math.random();
+          p.sim.origin = r < .22 ? 0 : r < .44 ? 1 : r < .54 ? 2 : r < .77 ? 3 : 4;
+          a[lock] = 1;
+        }
+        continue;
+      }
+      const down = (key: string) => p.keys.has(key) || p.taps.has(key);
+      const left = down("KeyA") || down("ArrowLeft");
+      const right = down("KeyD") || down("ArrowRight");
+      const up = down("KeyW") || down("ArrowUp");
+      if (click >= 10 && click <= 14) p.sim.origin = Math.round(click) - 10;
+      else if (down("Space")) p.sim.origin = 2;
+      else if (left !== right) p.sim.origin = (up ? 0 : 3) + Number(right);
+      else if (up) p.sim.origin = 2;
+      if (p.taps.has("KeyF")) a[lock] = 1;
+    }
+    if (--a[8] === 0 || (a[12] && a[13])) {
+      a[7] = 1;
+      a[8] = penalty.flight;
+      a[9] = shooter.sim.origin;
+      a[10] = keeper.sim.origin;
+      a[12] = a[13] = 1;
+    }
+    return [];
+  }
+  for (const p of players) p.aim = 0;
+  if (a[7] === 2) {
+    const elapsed = 1 - a[8] / penalty.result;
+    keeper.sim.y = .68 + (Math.max(.68, penalty.zones[a[10]].y) - .68) * Math.max(0, 1 - elapsed * 2);
+    return [];
+  }
+
+  const u = 1 - --a[8] / penalty.flight;
+  const target = penalty.zones[a[9]], dive = penalty.zones[a[10]];
+  const arc = Math.sin(Math.PI * u);
+  ball.x = target.x * (u + .12 * arc);
+  ball.z = penalty.spot + (penalty.line - penalty.spot) * u;
+  ball.index = Math.round(100 * (.25 + (target.y - .25) * u + .82 * arc));
+  const reach = Math.sin(Math.max(0, (u - .16) / .84) * Math.PI / 2);
+  keeper.sim.x = dive.x * reach;
+  keeper.sim.y = .68 + (Math.max(.68, dive.y) - .68) * reach + .36 * Math.sin(Math.PI * reach);
+  keeper.face = keeper.sim.angle = Math.sign(dive.x) * reach * .95;
+  shooter.sim.z = penalty.spot + .78 - .6 * Math.min(1, u * 6);
+  if (a[8]) return [];
+
+  const goal = a[9] !== a[10];
+  a[7] = 2;
+  a[8] = penalty.result;
+  a[11] = goal ? 1 : 2;
+  a[a[4] + 1]++;
+  if (goal) a[a[4] - 1]++;
+  fx({ ...target, z: penalty.line }, goal ? 0x43ff83 : 0x39eaff);
+  // In sudden death only a completed pair can decide the match.
+  const decided = a[2] <= 5 && a[3] <= 5
+    ? a[0] > a[1] + 5 - a[3] || a[1] > a[0] + 5 - a[2]
+    : a[2] === a[3] && a[0] !== a[1];
+  const losers: P[] = [];
+  for (const p of players) {
+    // A round timeout between sudden-death kicks must preserve the previous tie.
+    p.metric = a[2] > 5 && a[2] !== a[3] ? -100 * a[1] : -100 * a[p.team - 1];
+    if (decided && a[p.team - 1] < a[2 - p.team]) {
+      p.sim.hp = 0;
+      losers.push(p);
+    }
+  }
+  return losers;
+}
+
 const dt = 1 / 60;
 
 export function simulatePartyTeam<P extends Driver>(
@@ -202,6 +346,7 @@ export function simulatePartyTeam<P extends Driver>(
   b: ReturnType<typeof board>,
   fx: (p: { x: number; y: number; z: number }, c: number) => void,
 ) {
+  if (game === "team_penalty") return simulatePenalty(players, b, fx);
   const red = players.reduce((n, p) => n + Number(p.team === 1), 0);
   const blue = players.length - red;
   const held = (p: P, k: string, a: string) =>

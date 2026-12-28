@@ -1,6 +1,8 @@
 import type { Driver, Shot } from "./simulation";
-import { clamp } from "./events";
 import { roll, board } from "./festival";
+
+// Keep the helpers importable without initializing events.ts, which consumes partyRules.
+const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
 export const partyRules = {
   corsairs:["Korsarze Mgły","Zatop konkurencję! Obracaj okręt, strzelaj z dziobu i zbieraj skrzynie naprawcze. Uważaj na odrzut oraz wir w centrum."],
@@ -13,9 +15,12 @@ export const partyRules = {
     "Reflektor Więzienny",
     "Nocna ucieczka z dziedzińca! Omijaj krążące reflektory za skrzyniami, zbieraj złote klucze (+2 pkt) i pchnij rywali (LPM) prosto w światło!",
   ],
+  keyboard: ["Klawiatura", "Biegnij po klawiszach i wpisuj kolejne litery swojego słowa. Wygrywa gracz z największą liczbą słów!"],
+  captain_says: ["Kapitan Mówi", "Powtórz końcowy sygnał kapitana. Uważaj na zmyłki! Błędna flaga lub brak odpowiedzi zatopi beczkę."],
+  blind_maze: ["Niewidomy Labirynt", "Zapamiętaj turkusową ścieżkę i dotrzyj pierwszy do złotej bramy. Pułapka cofa na start. LPM odpycha rywali."],
   roulette: [
     "Komnata Zapadni",
-    "Dwie szanse! Sześć kamiennych stref nad lawą! Obserwuj świecące ostrzeżenia i uciekaj na bezpieczne płyty przed otwarciem zapadni. Pchnięcie LPM działa!",
+    "Dwie szanse! 16 zapadni nad lawą! Obserwuj świecące ostrzeżenia i uciekaj na bezpieczne płyty przed otwarciem zapadni. Pchnięcie LPM działa!",
   ],
   boulder: [
     "Ucieczka przed Głazem",
@@ -50,6 +55,9 @@ export const partyTimes: Record<PartyGame, number> = {
   corsairs: 60, smuggle: 55,
   seesaw: 55,
   spotlight: 55,
+  keyboard: 55,
+  captain_says: 55,
+  blind_maze: 55,
   roulette: 52,
   boulder: 52,
   pendulum: 52,
@@ -73,6 +81,9 @@ export const partyControls: Record<PartyGame, [string, string][]> = {
     ["LPM", "Pchnięcie w światło"],
     ["Shift", "Zryw"],
   ],
+  keyboard: [["WASD", "Bieg"], ["LPM / Spacja", "Wpisz literę"], ["Shift", "Zryw"]],
+  captain_says: [["A / ←", "Czerwona flaga"], ["D / →", "Biała flaga"]],
+  blind_maze: [["WASD", "Bieg"], ["LPM", "Pchnięcie"]],
   roulette: [
     ["WASD", "Bieg"],
     ["LPM", "Pchnięcie"],
@@ -115,7 +126,10 @@ export const partyTips: Record<PartyGame, string> = {
   smuggle:"Worek mieści 4 kryształy. Dostawa pełnego worka daje dodatkowe 2 pkt. Niezłożony ładunek przepada.",
   seesaw: "Im więcej osób stanie na jednej stronie, tym szybciej zsuwa się cała kładka!",
   spotlight: "Złote skrzynie dają cień, ale uważaj — 1,85 sekundy w świetle reflektora eliminuje z gry.",
-  roulette: "Najpierw otwierają się 3 płyty, potem 4. Ostrzeżenia są coraz krótsze. Uciekaj na zielone!",
+  keyboard: "Jasna zieleń wskazuje następną literę. Zła litera nie kasuje słowa.",
+  captain_says: "Obserwuj obie ręce. Kapitan może zmienić flagę po 0,35 s. Każda fala wymaga nowego naciśnięcia.",
+  blind_maze: "Masz 2,8 s na zapamiętanie drogi. Później szukaj gasnących śladów rywali.",
+  roulette: "Otwiera się 8, 10, 12, a potem 14 z 16 płyt. Ostrzeżenie skraca się z 1,7 do 0,85 s. Uciekaj na zielone!",
   boulder: "Tempo głazu szybko rośnie. Skacz nad kłodami i nie daj się przyblokować!",
   pendulum: "Długa wskazówka idzie zgodnie z zegarem, krótka przeciwnie. Po 20 s spadają dwa koła zębate naraz!",
   crates: "Wskakuj na ułożone skrzynie, żeby zgarnąć wiszące wysoko złote gwiazdy (+3 pkt).",
@@ -160,36 +174,85 @@ export function molePos(idx: number) {
   return { x: gx * 4.8, z: gz * 3.6 };
 }
 
+export const keyboardPitch = 2.25;
+export const keyboardKeys = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"].flatMap((row, r) =>
+  [...row].map((ch, i) => ({ ch, x: (i - (row.length - 1) / 2) * keyboardPitch, z: (r - 1) * keyboardPitch })),
+);
+const words = ("ZAMEK SMOK KORONA BURZA DUCH WIEZA KLUCZ OGIEN MIECZ WILK SKARB MOST KRUK WODA ZLOTO GROM TRON BOMBA MGLA RUNA FALA TARCZA STRZAL KRYPTA LASER WALKA LAWA PLAN BAZA BRAMA KROL SKOK RUCH ZRYW PIRAT OKRET KOTWICA ARMATA KAPITAN SZTORM PERLA WIOSLO JASKRA RYBA WYSPA MAPA LATARKA CISZA PLAMY").split(" ");
+export function keyboardWord(seed: number, playerId: number, wordIdx: number) {
+  return words[Math.floor(roll(seed + playerId * 179, wordIdx) * words.length)];
+}
+
+export const mazeStart = 11;
+export const mazePitch = 2 * mazeStart / 11;
+export const mazeCells = Array.from({ length: 77 }, (_, i) => ({
+  x: (i % 7 - 3) * mazePitch, z: (5 - Math.floor(i / 7)) * mazePitch,
+}));
+// Each row joins the entry column to the next row's entry by at most one lateral step.
+function mazeRoute(seed: number) {
+  const columns = [1 + Math.floor(roll(seed, 17) * 5)];
+  for (let r = 0; r < 11; r++) {
+    const x = columns[r], v = roll(seed, 30 + r);
+    columns.push(x + (x === 0 ? 1 : x === 6 ? -1 : v < .45 ? -1 : v < .9 ? 1 : 0));
+  }
+  return columns;
+}
+export function blindMazeGrid(seed: number): number[] {
+  return routeGrid(mazeRoute(seed));
+}
+function routeGrid(route: number[]) {
+  return mazeCells.map((_, i) => {
+    const r = Math.floor(i / 7);
+    return Number(i % 7 === route[r] || i % 7 === route[r + 1]);
+  });
+}
+
+export function captainBob(x: number, z: number, t: number) {
+  return .09 * Math.sin(t * 2.4 + x + z);
+}
+export function captainState(seed: number, t: number) {
+  let wave = 1, elapsed = t, wait = 4.5, window = 2;
+  while (elapsed >= wait + window + .45) {
+    elapsed -= wait + window + .45;
+    wave++;
+    wait = .65 + roll(seed, wave * 3) * .55;
+    window = Math.max(.85, 2 - (wave - 1) * .075);
+  }
+  const real = roll(seed, wave * 3 + 1) < .5 ? 1 : 2;
+  const bluff = roll(seed, wave * 3 + 2) < Math.min(.65, .3 + (wave - 1) * .023);
+  const age = elapsed - wait;
+  const phase = age < 0 ? 0 : age >= window ? 3 : bluff && age < .35 ? 1 : 2;
+  return { wave, phase, age, window, real, bluff, shown: phase === 0 ? 0 : phase === 1 ? 3 - real : real };
+}
+
+export const rouletteSize = { x: 4.5, z: 3.4 };
+export const rouletteCells = Array.from({length: 16}, (_, i) => ({
+  x: (i % 4 - 1.5) * rouletteSize.x, z: (Math.floor(i / 4) - 1.5) * rouletteSize.z,
+}));
 export function rouletteZones(seed: number, round: number) {
-  const zones = [0, 1, 2, 3, 4, 5];
-  for (let i = 5; i > 0; i--) {
+  const zones = rouletteCells.map((_, i) => i);
+  for (let i = zones.length - 1; i > 0; i--) {
     const j = Math.floor(roll(seed + 11 * i, round) * (i + 1));
     [zones[i], zones[j]] = [zones[j], zones[i]];
   }
-  return zones.slice(0, round < 4 ? 3 : 4);
+  return zones.slice(0, Math.min(14, 8 + 2 * Math.floor(round / 4)));
 }
 
 export function rouletteState(seed: number, t: number) {
-  let round = 0, elapsed = Math.max(0, t);
-  let warning = 4.5;
-  // One second open, then half a second with the whole floor restored.
+  let round = 0, elapsed = t - 2.5, warning = 1.7;
   while (elapsed >= warning + 1.5) {
     elapsed -= warning + 1.5;
-    warning = Math.max(1.35, 2.55 - ++round * .1);
+    warning = Math.max(.85, 1.7 - ++round * .06);
   }
   const phase = elapsed / warning;
   const dropped = phase >= 1 && elapsed < warning + 1;
-  return { round, phase, dropped, bad: rouletteZones(seed, round) };
+  return { round, phase, warning, dropped, bad: rouletteZones(seed, round) };
 }
-
 function rouletteZone(x: number, z: number) {
-  return (z < 0 ? 0 : 3) + (x < -3 ? 0 : x > 3 ? 2 : 1);
+  return Math.floor(z / rouletteSize.z + 2) * 4 + Math.floor(x / rouletteSize.x + 2);
 }
-
 export function zoneCenter(idx: number) {
-  const col = idx % 3;
-  const row = Math.floor(idx / 3);
-  return { x: (col - 1) * 6.0, z: (row === 0 ? -3.4 : 3.4) };
+  return rouletteCells[idx];
 }
 
 export function rockZ(t:number){
@@ -239,6 +302,10 @@ export function clockGears(seed: number, t: number) {
 export const ports=[[0,-6.2],[8.6,0],[0,6.2],[-8.6,0]];
 export function initPartyBoard(seed: number, g: PartyGame) {
   const b = board();
+  if (g === "keyboard" || g === "captain_says" || g === "blind_maze") {
+    b.tiles = g === "captain_says" ? [0, 0, 0, 1, 0, 0] : g === "blind_maze" ? Array(77).fill(0) : [];
+    return b;
+  }
   if(g==="corsairs"||g==="smuggle"){
     const count=g==="smuggle"?14:3;
     for(let i=0;i<count;i++){
@@ -308,7 +375,22 @@ export function spawnParty(g: PartyGame, s: Driver["sim"], i: number, n: number)
   s.origin = 0;
   s.levels = [];
 
-  if(g==="corsairs"){
+  if (g === "keyboard") {
+    s.x = (i - (n - 1) / 2) * 1.6;
+    s.z = 3.95;
+    s.levels = [-1];
+    s.angle = Math.PI;
+  } else if (g === "captain_says") {
+    const cols = Math.min(5, n);
+    s.x = (i % cols - (Math.min(cols, n - Math.floor(i / cols) * cols) - 1) / 2) * 3.6;
+    s.z = i < cols ? 1 : 5;
+    s.angle = Math.PI;
+    s.hp = 1;
+  } else if (g === "blind_maze") {
+    s.x = (i - (n - 1) / 2) * 1.25;
+    s.z = mazeStart + 1;
+    s.angle = Math.PI;
+  } else if(g==="corsairs"){
     s.x=(seaArena.x-1.6)*Math.sin(a);s.z=(seaArena.z-1.6)*Math.cos(a);s.hp=5;
   }else if (g === "seesaw") {
     s.x = 3.6 * Math.sin(a);
@@ -394,6 +476,161 @@ export function simulateParty<P extends Driver>(
 ) {
   const held = (p: P, k: string, a: string) =>
     Number(p.keys.has(k) || p.keys.has(a));
+
+  if (game === "captain_says") {
+    const { phase, shown, real, wave, age, window, bluff } = captainState(seed, t);
+    const resolve = phase === 3 && (b.tiles[0] !== 3 || b.tiles[3] !== wave);
+    b.tiles = [phase, shown, real, wave, Math.min(1, Math.max(0, age / window)), Number(bluff)];
+    for (const p of players) {
+      const s = p.sim;
+      s.y = .68 + captainBob(s.x, s.z, t);
+      if (!s.hp) continue;
+      if (!phase) s.origin = 0;
+      if (phase === 1 || phase === 2) {
+        let flag = p.taps.has("KeyA") || p.taps.has("ArrowLeft") ? 1 :
+          p.taps.has("KeyD") || p.taps.has("ArrowRight") ? 2 : 0;
+        if (p.bot) {
+          const ai = seed + p.id * 83;
+          const reaction = .39 + roll(ai, wave * 2) * .43;
+          const fooled = bluff && roll(ai, wave * 2 + 1) < .025 + (2 - window) * .17;
+          flag = age >= reaction && !s.origin ? (fooled ? 3 - real : real) : 0;
+        }
+        if (flag) s.origin = flag;
+      }
+      if ((phase === 2 && s.origin && s.origin !== real) || (resolve && s.origin !== real)) {
+        s.hp = 0;
+        fx({x:s.x, y:0, z:s.z}, 0x33ffee);
+      } else if (resolve) s.points++;
+      p.metric = -s.points * 100 - t;
+    }
+    return players.filter(p => p.sim.hp <= 0);
+  }
+
+  if (game === "keyboard" || game === "blind_maze") {
+    const typing = game === "keyboard";
+    const route = typing ? [] : mazeRoute(seed);
+    const safe = typing ? [] : routeGrid(route);
+    for (let i = 0; i < b.tiles.length; i++) b.tiles[i] -= Math.sign(b.tiles[i]);
+    for (const p of players) {
+      const s = p.sim;
+      if (p.finishTime) continue;
+      s.delay = Math.max(0, s.delay - dt);
+      s.clock -= dt;
+      p.cool -= dt;
+      s.charge = Math.max(0, s.charge - dt);
+      if (typing && !s.delay) s.levels[0] = -1;
+      let dx = held(p,"KeyD","ArrowRight") - held(p,"KeyA","ArrowLeft");
+      let dz = held(p,"KeyS","ArrowDown") - held(p,"KeyW","ArrowUp");
+      let action = p.taps.has("KeyF") || (typing && p.taps.has("Space"));
+      let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
+      const word = typing ? keyboardWord(seed, p.id, s.origin) : "";
+      if (p.bot) {
+        if (typing) {
+          const target = keyboardKeys.find(k => k.ch === word[s.progress])!;
+          dx = target.x - s.x;
+          dz = target.z - s.z;
+          const distance = Math.hypot(dx, dz);
+          action = distance < .78 && s.clock <= 0;
+          dash = distance > 7;
+        } else {
+          // Align on the current row before turning into the next corridor.
+          const row = Math.max(-1, Math.floor((mazeStart - s.z) / mazePitch));
+          const center = mazeStart - (row + .5) * mazePitch;
+          const error = roll(seed + 47*p.id, s.origin * 13 + row) < .035;
+          const column = route[row+1] ?? 3;
+          const mistake = error && row >= 0 ? (column === 6 ? -1 : 1) : 0;
+          const target = (column - 3 + mistake) * mazePitch;
+          dx = 0;
+          dz = 0;
+          if (t > 1.25 + roll(seed, p.id)) {
+            if (s.z > center + .14) dz = -1;
+            else if (Math.abs(target - s.x) > .12) dx = Math.sign(target - s.x);
+            else dz = -1;
+          }
+          action = s.clock <= 0 && players.some(q => q !== p && !q.finishTime &&
+            Math.hypot(q.sim.x - s.x, q.sim.z - s.z) < 1.3 && q.sim.z < s.z);
+        }
+      }
+      if (typing && dash && p.cool <= 0) {
+        p.cool = 1.6;
+        s.charge = .17;
+      }
+      const speed = typing ? (s.charge ? 14 : p.bot ? 5.3 : 7.6) : p.bot ? 3.1 + roll(seed,p.id) : 5;
+      const step = speed * dt / Math.max(1, Math.hypot(dx,dz));
+      if (dx || dz) p.face = s.angle = Math.atan2(dx, dz);
+      s.x += dx * step + s.vx * dt;
+      s.z += dz * step + s.vy * dt;
+      s.vx *= .91;
+      s.vy *= .91;
+      if (typing) {
+        for (const q of players) {
+          if (q === p) continue;
+          const x = s.x - q.sim.x, z = s.z - q.sim.z, d = Math.hypot(x,z);
+          if (d < .94 && d > .001) {
+            s.x += x / d * (.94 - d) * .08;
+            s.z += z / d * (.94 - d) * .08;
+          }
+        }
+        s.x = clamp(s.x, 11.15);
+        s.z = clamp(s.z, 4.1);
+        if (action) {
+          const idx = keyboardKeys.findIndex(k => Math.max(Math.abs(k.x-s.x),Math.abs(k.z-s.z)) <= keyboardPitch/2);
+          if (idx >= 0) {
+            s.clock = .22;
+            if (keyboardKeys[idx].ch === word[s.progress]) {
+              s.progress++;
+              fx({x:s.x,y:s.y,z:s.z}, 0x33ff88);
+              if (s.progress === word.length) {
+                s.points++;
+                s.origin++;
+                s.progress = 0;
+                fx({x:s.x,y:s.y,z:s.z}, 0xffdc42);
+              }
+            } else {
+              s.delay = .4;
+              s.levels[0] = idx;
+              fx({x:s.x,y:s.y,z:s.z}, 0xff3333);
+            }
+          }
+        }
+        p.metric = -s.points - s.progress / word.length;
+      } else {
+        s.x = clamp(s.x, 6.95);
+        s.z = Math.min(mazeStart + 1.85, s.z);
+        if (action && s.clock <= 0 && s.z < mazeStart) {
+          s.clock = p.bot ? 3 : 1;
+          for (const q of players) {
+            if (p === q || q.finishTime) continue;
+            const x = q.sim.x-s.x, z = q.sim.z-s.z, d = Math.hypot(x,z);
+            if (d > .001 && d < 1.85) {
+              q.sim.vx = 11 * x/d;
+              q.sim.vy = 11 * z/d;
+              fx({x:q.sim.x,y:q.sim.y,z:q.sim.z}, 0xffbc41);
+            }
+          }
+        }
+        if (s.z <= -mazeStart) {
+          p.finishTime = t;
+          s.z = -mazeStart - .8;
+          s.vx = s.vy = 0;
+          fx({x:s.x,y:s.y,z:s.z}, 0xffdc42);
+        } else if (s.z < mazeStart) {
+          const idx = Math.floor((mazeStart-s.z)/mazePitch)*7 + Math.round(s.x/mazePitch) + 3;
+          if (safe[idx]) b.tiles[idx] = 90;
+          else {
+            b.tiles[idx] = -22;
+            fx({x:s.x,y:s.y,z:s.z}, 0xff5533);
+            s.origin++;
+            s.x = s.vx = s.vy = 0;
+            s.z = mazeStart + 1;
+            s.angle = p.face = Math.PI;
+          }
+        }
+        p.metric = p.finishTime || 100 + s.z;
+      }
+    }
+    return [];
+  }
 
   if(game==="smuggle"||game==="corsairs"){
     const sea=game==="corsairs";
@@ -683,8 +920,11 @@ export function simulateParty<P extends Driver>(
       const myZone = rouletteZone(s.x, s.z);
 
       if (p.bot) {
-        if ((phase < 1 || dropped) && bad.includes(myZone)) {
-          const safeZone = [0, 1, 2, 3, 4, 5].find((z) => !bad.includes(z)) ?? 0;
+        if (phase >= 0 && (phase < 1 || dropped) && bad.includes(myZone)) {
+          const safeZone = rouletteCells.reduce((best, c, i) => {
+            const prev = rouletteCells[best];
+            return !bad.includes(i) && (!prev || Math.hypot(c.x-s.x,c.z-s.z) < Math.hypot(prev.x-s.x,prev.z-s.z)) ? i : best;
+          }, -1);
           const c = zoneCenter(safeZone);
           h = c.x - s.x;
           v = -(c.z - s.z);
@@ -722,14 +962,14 @@ export function simulateParty<P extends Driver>(
       }
 
       if (dropped && bad.includes(rouletteZone(s.x, s.z)) && s.origin!==round+1) {
+        fx({ x: s.x, y: 0.2, z: s.z }, 0xff4400);
         s.origin=round+1;
         s.hp--;
         if(s.hp){
-          const safe=[0,1,2,3,4,5].filter(k=>!bad.includes(k));
+          const safe=rouletteCells.map((_, i) => i).filter(k=>!bad.includes(k));
           const center=zoneCenter(safe[p.id%safe.length]);
           s.x=center.x;s.z=center.z;
         }
-        fx({ x: s.x, y: 0.2, z: s.z }, 0xff4400);
       }
       p.face = s.angle;
       p.metric = -s.hp * 100 - t;

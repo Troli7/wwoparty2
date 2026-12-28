@@ -12,7 +12,7 @@ import { isChaos } from "./chaosGames";
 import { isTeamGame, isBossGame } from "./teamGames";
 import { isFpp, volley } from "./fpp";
 import { isGrand } from "./grandGames";
-import { isParty } from "./partyGames";
+import { isParty, keyboardWord } from "./partyGames";
 import { guides, tips, isEvent, colors as eventColors } from "./events";
 import { crypt } from "./rules";
 import { eventView } from "./venues";
@@ -356,6 +356,22 @@ function pause(value: boolean) {
     : "Pozostali gracze nadal grają.";
   const roster=$("#admin");
   roster.replaceChildren();
+  if (
+    paused &&
+    state[0]?.id === me &&
+    match?.challenge &&
+    match.phase !== "lobby" &&
+    match.phase !== "final" &&
+    match.round < 25
+  ) {
+    const skipBtn = document.createElement("button");
+    skipBtn.textContent = "⏩ Skocz do 25. rundy (Test)";
+    skipBtn.onclick = () => {
+      socket.emit("match", "skip25");
+      pause(false);
+    };
+    roster.append(skipBtn);
+  }
   if(paused && !solo && state[0]?.id===me)for(const p of state.slice(1)){
     const b=document.createElement("button");
     b.textContent="Wyrzuć · "+(p.name||"Maska "+(p.id+1))+(p.bot?(match?.phase==="lobby"?" (bot)":" (bot/offline)"):"");
@@ -817,6 +833,12 @@ function eventScore(p: State[number], m: Match) {
         ? p.finishTime.toFixed(1) + " s"
         : Math.max(0, Math.floor(-p.z)) + " m";
     if (m.game === "fishing") return s.points + " pkt";
+    if (m.game === "keyboard") return s.points + " słów";
+    if (m.game === "captain_says") return p.out ? "×" : s.points + " ✓";
+    if (m.game === "blind_maze")
+      return p.finishTime
+        ? p.finishTime.toFixed(1) + " s"
+        : Math.max(0, Math.round(11 - p.z)) + " m";
     if(m.game==="roulette")return s.hp+"♥";
     if (m.game === "seesaw") return p.out ? "×" : "✓";
     if (m.game === "spotlight") return s.points + " 🔑";
@@ -2273,6 +2295,55 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
             (s.points ? "   •   " + s.points + " pkt" : "") +
             (m.shared.tiles[3] === 1 ? "   •   MINOTAUR ODPOCZYWA!" : "");
           break;
+        case "keyboard": {
+          const w = keyboardWord(m.seed, p.id, s.origin);
+          const done = w.slice(0, s.progress);
+          const next = w[s.progress] ?? "";
+          const rest = w.slice(s.progress + 1);
+          text = `SŁOWO: ${done ? done + "·" : ""}[${next}]${rest}   •   ${s.points} słów   •   LPM wpisz`;
+          fill = w.length ? s.progress / w.length : 0;
+          break;
+        }
+        case "captain_says": {
+          const st = m.shared.tiles[0] ?? 0;
+          const phaseTxt =
+            st === 1
+              ? "UWAŻAJ NA BLEF!"
+              : st === 2
+                ? "PODNIEŚ FLAGĘ! (A = CZERWONA · D = BIAŁA)"
+                : st === 3
+                  ? "SPRAWDZANIE..."
+                  : "CZEKAJ NA KAPITANA...";
+          const myFlag = s.origin === 1 ? "🟥" : s.origin === 2 ? "⬜" : "—";
+          text = `${phaseTxt}   •   TWOJA FLAGA: ${myFlag}   •   SERIA ${m.shared.tiles[3] ?? 1}`;
+          fill = (m.shared.tiles[4] ?? 100) / 100;
+          break;
+        }
+        case "blind_maze":
+          text =
+            m.elapsed < 2.8
+              ? `ZAPAMIĘTAJ ŚCIEŻKĘ!   •   ${Math.max(0, 2.8 - m.elapsed).toFixed(1)} s`
+              : p.finishTime
+                ? `META! ${p.finishTime.toFixed(1)} s`
+                : `NIEWIDOMY LABIRYNT  •  ${Math.max(0, Math.round(11 - p.z))} / 22 m  •  LPM Pchnięcie`;
+          fill = m.elapsed < 2.8 ? (2.8 - m.elapsed) / 2.8 : Math.min(1, Math.max(0, (11 - p.z) / 22));
+          break;
+        case "team_penalty": {
+          const t = m.shared.tiles;
+          const rG = t[0] ?? 0, bG = t[1] ?? 0, rK = t[2] ?? 0, bK = t[3] ?? 0;
+          const sub = t[7] ?? 0, outcome = t[11] ?? 0;
+          const isShooter = t[5] === p.id, isKeeper = t[6] === p.id;
+          const role = isShooter
+            ? "STRZELEC · WYBIERZ OKIENKO (WASD / KLIK) + LPM"
+            : isKeeper
+              ? "BRAMKARZ · RZUĆ SIĘ (WASD / KLIK) + LPM"
+              : "KIBICUJESZ";
+          const res = outcome === 1 ? "⚽ GOL!" : outcome === 2 ? "🧤 OBRONA!" : "";
+          const series = Math.max(rK, bK) + (sub === 0 ? 1 : 0);
+          text = `KARNE ${rG} : ${bG} (SERIA ${series}/5)  •  ${sub === 2 && res ? res : role}`;
+          fill = sub === 0 ? Math.max(0, Math.min(1, (t[8] ?? 0) / 240)) : 1;
+          break;
+        }
         case "team_basket": {
           const b=m.shared.tiles,dist=Math.hypot((p.team===1?9.6:-9.6)-p.x,p.z);
           const blocked=dist>2.6&&state.some(q=>q.team!==p.team&&q.stun<=0&&Math.hypot(q.x-p.x,q.z-p.z)<1.5);
@@ -2323,7 +2394,45 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
   if (cue.textContent !== text) cue.textContent = text;
   if (text && cue.style.getPropertyValue("--fill") !== String(fill))
     cue.style.setProperty("--fill", String(fill));
+  const showPenaltyPad =
+    m?.phase === "play" &&
+    m.game === "team_penalty" &&
+    (m.shared.tiles[7] ?? -1) === 0 &&
+    !!p &&
+    !p.out &&
+    (m.shared.tiles[5] === p.id || m.shared.tiles[6] === p.id);
+  if (penaltyPad.hidden === showPenaltyPad) penaltyPad.hidden = !showPenaltyPad;
+  if (showPenaltyPad && p?.sim) {
+    const cur = p.sim.origin;
+    penaltyButtons.forEach((btn, idx) =>
+      btn.classList.toggle("picked", cur === idx),
+    );
+  }
 }
+const penaltyPad = document.createElement("div");
+penaltyPad.className = "penalty-pad";
+penaltyPad.hidden = true;
+const penaltyDefs: [number, string, string][] = [
+  [0, "↖ Lewy górny", ""],
+  [2, "● Środek", "p-center"],
+  [1, "↗ Prawy górny", ""],
+  [3, "↙ Lewy dolny", ""],
+  [4, "↘ Prawy dolny", ""],
+];
+const penaltyButtons: HTMLButtonElement[] = [];
+for (const [zone, label, cls] of penaltyDefs) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  if (cls) b.className = cls;
+  b.onclick = (e) => {
+    e.stopPropagation();
+    socket.emit("input", { keys: [], taps: ["KeyF"], aim: 10 + zone });
+  };
+  penaltyPad.append(b);
+  penaltyButtons[zone] = b;
+}
+$("#hud").append(penaltyPad);
 const point = new T.Vector3();
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const focusPoint=new T.Vector3(),upAxis=new T.Vector3(0,1,0);

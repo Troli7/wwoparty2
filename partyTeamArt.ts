@@ -12,6 +12,7 @@ import {
 import {
   type PartyTeamGame,
   ballistas, mill, bridgeEnd, plankValue, sawPosition, flame, flameSection, flameEnd,
+  penalty,
   relayCheckpoint,
 } from "./partyTeamGames";
 import { hazeLamp, sign } from "./festivalArt";
@@ -20,7 +21,111 @@ const RED = 0xd93829;
 const BLUE = 0x2682d9;
 const GOLD = 0xffc830;
 
+function penaltyStage(root: T.Group): Frame {
+  const pitch = group(root), line = penalty.line, white = 0xf3ffff;
+  for (let i = 0; i < 14; i++)
+    box(pitch, i % 2 ? 0x167753 : 0x126b4c, 0, -.2, i * 1.5 - 9.75, 26, .4, 1.5);
+  box(pitch, white, 0, .012, line, 25, .02, .09);
+  for (const [width, depth] of [[15, 11.8], [11, 4.3]]) {
+    box(pitch, white, 0, .012, line + depth, width, .02, .09);
+    for (const side of [-1, 1])
+      box(pitch, white, side * width / 2, .012, line + depth / 2, .09, .02, depth);
+  }
+  mesh(pitch, new T.CircleGeometry(.33, 32), white, 0, .025, penalty.spot).rotation.x = -Math.PI / 2;
+  mesh(pitch, new T.RingGeometry(3, 3.09, 48, 1, Math.PI + .27, Math.PI - .54),
+    white, 0, .025, penalty.spot).rotation.x = -Math.PI / 2;
+
+  // Deep net with a roof and side panels. Bake the entire structure once.
+  const net = 0x86a9bc, back = line - 1.8;
+  for (let i = -14; i <= 14; i++) {
+    box(pitch, net, i * .3, 1.8, back, .018, 3.6, .018);
+    box(pitch, net, i * .3, 3.6, line - .9, .018, .018, 1.8);
+  }
+  for (let j = 0; j <= 12; j++) {
+    box(pitch, net, 0, j * .3, back, 8.4, .018, .018);
+    for (const side of [-1, 1])
+      box(pitch, net, side * 4.2, j * .3, line - .9, .018, .018, 1.8);
+  }
+  box(pitch, white, 0, 3.6, line, 8.56, .16, .16);
+  const crowd = instances(root, 640);
+  for (const side of [-1, 1]) {
+    const teamColor = side < 0 ? RED : BLUE;
+    box(pitch, white, side * 4.2, 1.8, line, .16, 3.6, .16);
+    for (let i = 1; i <= 6; i++) {
+      box(pitch, net, side * 4.2, 1.8, line - i * .3, .018, 3.6, .018);
+      box(pitch, net, 0, 3.6, line - i * .3, 8.4, .018, .018);
+    }
+    box(pitch, 0x101a34, side * 8, .65, -9, 16, 1.3, .45);
+    neon(pitch, teamColor, side * 8, 1.3, -8.75, 16, .13, .12);
+    for (let row = 0; row < 8; row++) {
+      const y = 1.5 + row * .68, z = -10 - row * 1.1;
+      box(pitch, 0x121e36, side * 9, y - .5, z, 18, 1, 1.1);
+      for (let i = 0; i < 20; i++) {
+        const x = side * (.5 + i * .89), n = (i * 13 + row * 7) % 17;
+        crowd.add(n < 3 ? white : n < 10 ? teamColor : 0x273150, x, y + .24, z, .6, .5, .47);
+        crowd.add(n % 3 ? 0xc98e69 : 0x704734, x, y + .61, z, .36, .34, .35);
+      }
+    }
+    box(pitch, 0x364966, side * 8, 3.5, -9.5, .26, 7, .26);
+    box(pitch, 0x101932, side * 8, 7, -9.5, 3.4, 1.6, .28);
+    for (let i = -3; i <= 3; i++) for (let j = -1; j <= 1; j++)
+      neon(pitch, 0xcffaff, side * 8 + i * .45, 7 + j * .45, -9.33, .36, .36, .12);
+    hazeLamp(root, side * 6, 6, -3, 0xc3ebff, 14);
+  }
+  crowd.flush();
+  batchRigid(pitch);
+
+  const ball = group(root);
+  mesh(ball, new T.IcosahedronGeometry(.25, 3), white);
+  // The twelve vertices of an icosahedron locate the pentagonal panels.
+  const vertices = new T.IcosahedronGeometry(.245, 0);
+  const positions = vertices.getAttribute("position"), seen = new Set<string>();
+  for (let i = 0; i < positions.count; i++) {
+    const v = new T.Vector3().fromBufferAttribute(positions, i);
+    const key = v.toArray().join(",");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const patch = mesh(ball, new T.CircleGeometry(.087, 5), 0x102034);
+    patch.position.copy(v).setLength(.251);
+    patch.lookAt(v.multiplyScalar(2));
+  }
+  vertices.dispose();
+  batchRigid(ball);
+  const targets = penalty.zones.map(({ x, y }) =>
+    glow(mesh(root, new T.TorusGeometry(.44, .047, 8, 36), white, x, y, line + .6), white));
+  const flash = glow(box(root, white, 0, 3.62, line + .1, 8.56, .18, .07), white);
+  return (m, players, me, t) => {
+    const a = m.shared.tiles, pos = m.shared.ore[0];
+    const flight = a[7] === 1 ? 1 - a[8] / penalty.flight : a[7] === 2 ? 1 : 0;
+    skybox(0x07132d, 17, 44, 0xe7f5ff);
+    const push = a[7] === 2 ? a[8] / penalty.result : flight;
+    const dolly = push * push * (3 - 2 * push);
+    view(0, 4.5, 13.5 - dolly * 2, 0, 1.15 + dolly * .4, 0, frame(9.8, 10.4, 14));
+    ball.visible = !!pos;
+    if (pos) {
+      ball.position.set(pos.x, pos.index / 100, pos.z);
+      ball.rotation.set(-flight * 18, flight * 3, -pos.x);
+    }
+    const selected = me && (me.id === a[5] || me.id === a[6]) ? me.sim?.origin : -1;
+    const result = a[11] === 1 ? 0x36ff85 : 0x31eaff;
+    flash.visible = a[7] === 2;
+    flash.material.emissive.setHex(result);
+    flash.material.color.setHex(result);
+    flash.scale.y = 1 + 1.8 * (a[8] / penalty.result) ** 3;
+    targets.forEach((ring, i) => {
+      const active = a[7] === 0 ? i === selected : i === a[9];
+      ring.visible = a[7] === 0 || active || (a[7] === 1 && i === a[10]);
+      const color = a[7] === 2 ? result : active ? GOLD : 0x47dafa;
+      ring.material.color.setHex(color);
+      ring.material.emissive.setHex(color);
+      ring.material.emissiveIntensity = active ? 1.4 : .4;
+      ring.scale.setScalar(active ? 1.18 + .08 * Math.sin(t * 9) : .93);
+    });
+  };
+}
+
 export function partyTeamStage(game: PartyTeamGame, root: T.Group): Frame {
+  if (game === "team_penalty") return penaltyStage(root);
   if (game === "team_basket") {
     const g = group(root);
     box(g, 0x8f5b3c, 0, -0.4, 0, 21, 0.8, 14);

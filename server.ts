@@ -241,12 +241,15 @@ io.on("connection", (socket) => {
     for (const k of data.taps) if (allowed.has(k)) player.taps.add(k);
     if (typeof data.pitch === "number" && Number.isFinite(data.pitch))
       player.pitch = Math.max(-1, Math.min(1, player.pitch + data.pitch));
-    if (typeof data.aim === "number" && Number.isFinite(data.aim))
-      player.aim = Math.max(-2.5, Math.min(2.5, player.aim + data.aim));
+    if (typeof data.aim === "number" && Number.isFinite(data.aim)) {
+      if (data.aim >= 10 && data.aim <= 14) player.aim = Math.round(data.aim);
+      else player.aim = Math.max(-2.5, Math.min(2.5, player.aim + data.aim));
+    }
   });
   socket.on("match", (action, pick) => {
     if (!room || room.game.players[0] !== player) return;
     if (action === "start") room.game.start(pick);
+    if (action === "skip25") room.game.skipToFinal();
     if (action === "lobby" && room.game.status().phase === "final")
       room.game.lobby();
   });

@@ -17,13 +17,14 @@ import {
   mazeWalls,
   molePos,
   rouletteState, seaArena, balloonArena, balloonCover,
-  zoneCenter,
+  rouletteCells, rouletteSize, captainBob, keyboardKeys, keyboardPitch,
+  keyboardWord, mazeCells, mazePitch, mazeStart, blindMazeGrid,
   rockZ, boulderLogZ,
   boulderLogLane,
   clockHands,
   clockGears,
 } from "./partyGames";
-import { hazeLamp, sign } from "./festivalArt";
+import { hazeLamp } from "./festivalArt";
 import { roll } from "./festival";
 
 function arenaCamera({ x, z }: { x: number; z: number }) {
@@ -178,6 +179,187 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
     };
   }
 
+  if (game === "keyboard") {
+    const base = group(root);
+    box(base,0x101523,0,-.52,0,23.5,.5,9.3);
+    for (const side of [-1,1]) {
+      neon(base,0x41baff,0,-.21,side*4.45,23,.06,.065);
+      box(base,0x374360,side*11.54,-.22,0,.24,.14,9);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 1600;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d")!;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "900 99px Arial";
+    ctx.fillStyle = "#f4fbff";
+    for (const {ch,x,z} of keyboardKeys) {
+      box(base,0x080c16,x,-.16,z,2.2,.25,2.2);
+      ctx.fillText(ch,800 + x*160/keyboardPitch,244 + z*160/keyboardPitch);
+    }
+    batchRigid(base);
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    const labels = new T.Mesh(new T.PlaneGeometry(10*keyboardPitch,3*keyboardPitch),
+      new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
+    labels.rotation.x = -Math.PI/2;
+    labels.position.y = .024;
+    root.add(labels);
+    const keys = instances(root, 78);
+    return (m,players,me,t) => {
+      skybox(0x101326,26,60,0xe5edff);
+      view(0,18,10,0,0,0,frame(25.5,12,19));
+      const s = me.sim;
+      const word = keyboardWord(m.seed, me.id, s?.origin ?? 0);
+      const n = s?.progress ?? 0;
+      keyboardKeys.forEach(({ch,x,z},i) => {
+        const wrong = s && s.delay > 0 && s.levels[0] === i;
+        const next = ch === word[n], done = word.slice(0,n).includes(ch);
+        const accent = wrong ? 0xff3232 : next ? 0x45ff91 : done ? 0x21976c : 0x445576;
+        keys.add(accent,x,-.095,z,2.12,.15,2.12);
+        keys.add(wrong ? 0xb61c35 : next ? 0x128654 : done ? 0x185143 : 0x242b40,x,-.025,z,1.96,.06,1.96);
+        keys.add(accent,x,.013,z+.78,next ? 1.1+.35*Math.sin(7*t) : .46,.012,.07);
+      });
+      keys.flush();
+    };
+  }
+
+  if (game === "blind_maze") {
+    const stone = group(root);
+    neon(stone,0x481569,0,-6,0,60,.2,65);
+    for (let i=0;i<54;i++) {
+      const x = (i%2 ? 1 : -1)*(8+roll(174,i)*8), z = roll(329,i)*36-17;
+      const h = 2+roll(32,i)*4;
+      mesh(stone,new T.CylinderGeometry(.42,.95,h,5),0x241933,x,h/2-6,z);
+      neon(stone,i%4 ? 0xac52fa : 0xff9941,x,h-6,z,.43,.18,.43);
+    }
+    for (const side of [-1,1]) {
+      const z = side*(mazeStart+1.1), trim = side<0 ? 0xffbc38 : 0x5abdc3;
+      box(stone,0x373047,0,-.45,z,14,.9,2.2);
+      neon(stone,trim,0,.015,side*(mazeStart+.09),14,.03,.13);
+      for (const x of [-6.6,6.6]) {
+        box(stone,0x564465,x,1.48,z,.68,3,.8);
+        for (const y of [.28,2.7]) box(stone,trim,x,y,z,.92,.3,1);
+      }
+      if (side < 0) box(stone,trim,0,3.2,z+side*.83,14,.35,.5);
+      else for (const x of [-6,6]) box(stone,trim,x,3.2,z+.5,2,.35,.5);
+      if (side<0) {
+        for(let j=0;j<3;j++) box(stone,0xb87b2c,0,3.55+j*.25,z,11-j*3,.26,.7);
+        mesh(stone,new T.OctahedronGeometry(.63),trim,0,4.52,z);
+      }
+    }
+    batchRigid(stone);
+    const tiles = instances(root, 77*5);
+    const tint = new T.Color(), dark = new T.Color(0x40394f), aqua = new T.Color(0x28ffe3);
+    let lastSeed: number | undefined, safe: number[] = [];
+    return (m,players,me,t) => {
+      skybox(0x160d2b,34,72,0xffdbac);
+      view(0,30,17,0,0,-.6,frame(21,27,32));
+      if (lastSeed !== m.seed) safe = blindMazeGrid(lastSeed = m.seed);
+      mazeCells.forEach(({x,z},i) => {
+        const ticks = m.shared.tiles[i] ?? 0;
+        const flash = Math.max(0,-ticks/22);
+        const light = t < 2.8 && safe[i] ? 1 : Math.max(0,ticks/90)*.38;
+        const y = -.42*flash;
+        tiles.add(flash ? 0xff502c : light ? 0x12bbbc : 0x201e32,x,y-.38,z,mazePitch-.04,.6,mazePitch-.04);
+        tiles.add(flash ? 0xb23b34 : tint.copy(dark).lerp(aqua,light).getHex(),x,y-.1,z,mazePitch-.17,.2,mazePitch-.17);
+        if (flash) for(let j=0;j<3;j++) tiles.add(0xff9a41,x+Math.sin(j*4)*.7,y+flash*j*.4,z+Math.cos(j*4)*.7,.18,.25,.16,t*6);
+      });
+      tiles.flush();
+    };
+  }
+
+  if (game === "captain_says") {
+    const ship = group(root);
+    box(ship,0x103953,0,-.84,0,72,.5,68);
+    for (let j=0;j<5;j++) {
+      box(ship,j===3 ? 0xcb913a : 0x482733,0,-.66+j*.43,-6,14+j*.76,.43,4+j*.44);
+    }
+    for (let i=0;i<35;i++) box(ship,i%2 ? 0x784435 : 0x653636,(i-17)*.49,1.34,-6,.47,.15,5.9);
+    for (const side of [-1,1]) {
+      box(ship,0x382334,side*7.7,2.15,-6,.34,1.72,6);
+      for (let j=0;j<4;j++) {
+        const x = side*(3+j*1.6);
+        box(ship,0x261628,x,.52,-3.23,.86,.72,.24);
+        neon(ship,0xffac43,x,.52,-3.09,.61,.45,.05);
+      }
+      box(ship,0x382126,side*6,3.6,-7.8,.32,5,.32);
+      box(ship,0xbd913d,side*6,5.85,-7.8,3.5,.18,.18);
+      box(ship,0x682536,side*6,4.74,-7.8,3.2,2,.13);
+      mesh(ship,new T.OctahedronGeometry(.52),0xffcf6a,side*6,4.75,-7.65);
+    }
+    // A masked scarlet raven with a gilded beak and a feathered tricorne.
+    mesh(ship,new T.CylinderGeometry(.62,1.25,2.1,10),0xb41837,0,2.42,-4.46);
+    mesh(ship,new T.SphereGeometry(1.13,16,12),0xdc2440,0,4,-4.46);
+    mesh(ship,new T.SphereGeometry(1,16,12),0xfff2d5,0,4.04,-3.8).scale.set(.93,.82,.48);
+    for (const side of [-1,1]) {
+      box(ship,0x21182a,side*.37,4.18,-3.36,.41,.13,.13).rotation.z = side*.32;
+      box(ship,0x251a2d,side*.72,5.02,-4.27,1.66,.35,1.38).rotation.z=side*.28;
+      box(ship,0xf5bd4b,side*.72,5.19,-4.27,1.67,.07,1.39).rotation.z=side*.28;
+    }
+    mesh(ship,new T.ConeGeometry(.29,.83,5),0xffb134,0,3.93,-3.1).rotation.x=1.98;
+    mesh(ship,new T.DodecahedronGeometry(.65),0x241a2c,0,5.1,-4.38);
+    mesh(ship,new T.OctahedronGeometry(.64),0x34e1cb,1,5.65,-4.46).scale.x=.36;
+    batchRigid(ship);
+    const flags = [0xff162e,0xffffff];
+    const arms = flags.map((color,i) => {
+      const side = i ? 1 : -1;
+      const arm = group(root,side*.74,3.06,-4.04);
+      box(arm,0x9c1830,side*.86,0,0,1.87,.55,.57);
+      box(arm,0xffbf4b,side*1.6,0,0,.24,.65,.65);
+      const hand = group(arm,side*1.94);
+      mesh(hand,new T.DodecahedronGeometry(.35),0x332139);
+      box(hand,0xf1ad42,0,.82,0,.13,2.5,.13);
+      neon(hand,color,side*.99,1.35,0,1.95,1.32,.12);
+      batchRigid(arm);
+      batchRigid(hand);
+      return {arm,hand,side};
+    });
+    const waves = instances(root,100), rig = instances(root,90);
+    const barrels = instances(root,40,new T.CylinderGeometry(1,1,1,14));
+    const sinks = new Map<number,number>();
+    let lastTime = Infinity;
+    return (m,players,me,t,dt) => {
+      skybox(0x13182c,25,66,0xffdeb7);
+      view(0,14,21,0,1,-.5,frame(24,18,23));
+      if (t < lastTime) sinks.clear();
+      lastTime = t;
+      const shown = m.shared.tiles[1];
+      arms.forEach(({arm,hand,side},i) => {
+        const target = side*(shown === i+1 ? .93 : -.86);
+        arm.rotation.z += (target-arm.rotation.z)*(t<.1 ? 1 : 1-Math.exp(-dt*29));
+        hand.rotation.z = -arm.rotation.z;
+      });
+      for(let j=0;j<100;j++){
+        const x = (j%10-5)*3.1+Math.sin(j*47+t), z = Math.floor(j/10)*1.5-3;
+        waves.add(j%4 ? 0x1b6481 : 0x4ca9be,x,-.57+Math.sin(t*2+j)*.08,z,1.65,.12,.19);
+      }
+      for (const p of players) {
+        if (!p.sim) continue;
+        const {x,z} = p;
+        const dead = p.out || p.sim.hp <= 0;
+        if (!dead || t < .1) sinks.delete(p.id);
+        if (dead && !sinks.has(p.id)) sinks.set(p.id,t);
+        const fall = dead ? Math.max(0,t-sinks.get(p.id)!) : 0;
+        if (fall > 1) continue;
+        const y = captainBob(x,z,t)-fall*2;
+        barrels.add(0xa56538,x,y-.64,z,.96,1.28,.96);
+        for(const h of [.16,.87]) barrels.add(0x322635,x,y-h,z,.99,.14,.99);
+        barrels.add(p.id===me.id ? 0xffbd36 : 0xd19054,x,y-.02,z,.91,.05,.91);
+        const len = (z+2.25)*Math.max(0,1-fall*3);
+        rig.add(0xc39660,x,-.24,-3+len/2,.095,.095,len);
+        const flag = p.sim.origin;
+        if (flag && !dead) {
+          const side = flag===1 ? -1 : 1;
+          rig.add(0xfdc56b,x+side*.65,y+1,z,.07,1.85,.07);
+          rig.add(flags[flag-1],x+side*1.09,y+1.59,z,.88,.68,.09);
+        }
+      }
+      waves.flush(); barrels.flush(); rig.flush();
+    };
+  }
+
   if (game === "roulette") {
     const g = group(root);
     neon(g, 0xba250d, 0, -4.5, 0, 36, 0.2, 26);
@@ -186,25 +368,26 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
       box(g, 0x2c2836, 0, 1.0, s * 7.2, 19.8, 2.4, 0.8);
     }
     batchRigid(g);
-    const doors = Array.from({ length: 6 }, (_, i) => {
-      const c = zoneCenter(i);
-      const wrap = group(root, c.x, -0.3, c.z);
-      const d = box(wrap, 0x4b4656, 0, 0, 0, 5.7, 0.6, 6.4);
-      sign(wrap, String(i + 1), 0, 0.38, 0, 2.4, "#ffe2a0", "#1f222e").rotation.x = -Math.PI / 2;
-      return { wrap, d };
-    });
+    const doors = instances(root, 16*6);
     return (m, p, me, t) => {
       skybox(0x21161f, 18, 52, 0xffcaa0);
       view(0, 19.5, 12.5, 0, 0, 0.6, frame(21, 16, 22));
       const { phase, bad, dropped } = rouletteState(m.seed, t);
-      doors.forEach(({ wrap, d }, i) => {
-        const isBad = bad.includes(i);
-        wrap.visible = !(dropped && isBad);
-        d.material.color.setHex(
-          isBad && phase < 1 ? (phase > 0.55 ? 0xd93025 : 0xd98425) : 0x3b8f7e,
-        );
-        wrap.position.y = isBad && phase > 0.75 && phase < 1 ? -0.3 + Math.sin(t * 45) * 0.05 : -0.3;
+      rouletteCells.forEach(({x,z}, i) => {
+        const hazard = bad.includes(i);
+        if (dropped && hazard) return;
+        const warn = hazard && phase >= 0 && phase < 1;
+        const y = warn && phase > .75 ? Math.sin(t*45)*.05 : 0;
+        const w = rouletteSize.x-.12, d = rouletteSize.z-.12;
+        const edge = warn ? (phase > .55 ? 0xff3020 : 0xffad25) : 0x37edaa;
+        doors.add(edge,x,y-.34,z,w,.61,d);
+        doors.add(warn ? 0x972d26 : 0x265257,x,y-.09,z,w-.25,.18,d-.25);
+        if (warn) {
+          for (const a of [-.78,.78]) doors.add(edge,x,y+.02,z,1.35,.04,.18,a);
+          doors.add(edge,x,y+.02,z+1.14,(1-phase)*(w-.6),.04,.13);
+        }
       });
+      doors.flush();
     };
   }
 

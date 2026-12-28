@@ -5,11 +5,11 @@ import { isFpp } from "./fpp";
 export function suit(id:Game){
   if(id.startsWith("boss_"))return ["#ff7957","#721c25","1 VS RESZTA","♛"];
   if(isTeamGame(id))return ["#67efc3","#055348","DRUŻYNY","⚑"];
-  if(isFpp(id)||/sniper|laser|tron|pulse|lunar|magnet/.test(id))return ["#72eaff","#123876",isFpp(id)?"FPP":"TECHNIKA","✧"];
+  if(isFpp(id)||/sniper|laser|tron|pulse|lunar|magnet|keyboard/.test(id))return ["#72eaff","#123876",isFpp(id)?"FPP":"TECHNIKA","✧"];
   if(/ice|ski|curl|deep|echo/.test(id))return ["#aadeff","#323084","MRÓZ","❄"];
   if(/lava|forge|duel|meteor|hotfloor|cannon/.test(id))return ["#ffb044","#852e10","ŻYWIOŁ","✹"];
-  if(/beach|corsairs|fishing|driftshaft|smuggle/.test(id))return ["#59e4fa","#054c65","PRZYGODA","⚓"];
-  if(/mill|boulder|fireflies|beacon|maze|bow/.test(id))return ["#bee978","#25482b","DZICZ","♠"];
+  if(/beach|corsairs|fishing|driftshaft|smuggle|captain_says/.test(id))return ["#59e4fa","#054c65","PRZYGODA","⚓"];
+  if(/mill|boulder|fireflies|beacon|maze|blind_maze|bow/.test(id))return ["#bee978","#25482b","DZICZ","♠"];
   if(/castle|king|crown|shield|gladiator|ronin|blade|sumo/.test(id))return ["#ffdd80","#704020","ARENA","⚔"];
   return ["#d5a5ff","#492763","WYZWANIE","✦"];
 }

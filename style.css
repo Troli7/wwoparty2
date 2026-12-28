@@ -2135,3 +2135,44 @@ body[data-twist="eclipse"] #eclipse {
 body[data-twist="turbo"]:after { box-shadow: inset 0 0 8vmin #ffbc385c, inset 0 0 2vmin #ffdf7380; }
 body[data-twist="mirror"]:after { box-shadow: inset 0 0 10vmin #982cff99, inset 0 0 2vmin #cc88ffbb; }
 body[data-twist="mirror"] #twist-banner { color: #e6bfff; }
+
+.penalty-pad {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 102px);
+  grid-template-rows: repeat(2, 46px);
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(14, 15, 24, 0.85);
+  border: 1px solid rgba(255, 212, 130, 0.35);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  z-index: 16;
+}
+.penalty-pad[hidden] { display: none; }
+.penalty-pad button {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f2e8;
+  border-radius: 8px;
+  font: 700 12px/1.1 inherit;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.12s, border-color 0.12s;
+}
+.penalty-pad button:hover {
+  background: rgba(255, 212, 130, 0.22);
+  border-color: #ffd482;
+}
+.penalty-pad button.picked {
+  background: rgba(51, 255, 238, 0.25);
+  border-color: #33ffee;
+  color: #fff;
+  transform: scale(1.04);
+}
+.penalty-pad .p-center {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}

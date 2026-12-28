@@ -368,6 +368,7 @@ const woodSurface = new Set([
   "smuggle",
   "duel",
   "seesaw",
+  "captain_says",
 ]);
 const metalSurface = new Set([
   "lava",
@@ -379,12 +380,14 @@ const metalSurface = new Set([
   "depot",
   "team_bomb",
   "sniper",
+  "keyboard",
 ]);
 const sandSurface = new Set([
   "beach",
   "gladiator",
   "soccer",
   "ctf",
+  "team_penalty",
 ]);
 let lastStepAt = 0;
 export function stepSound(game: string, speed: number, now: number) {
@@ -731,6 +734,7 @@ const styleOf: Record<string, Style> = {
   magnet: "cyber",
   sniper: "cyber",
   pinball: "cyber",
+  keyboard: "cyber",
   // High-speed chase / race
   lava: "rush",
   rally: "rush",
@@ -747,6 +751,8 @@ const styleOf: Record<string, Style> = {
   // Playful Mario/Pummel Party bounce
   soccer: "party",
   team_basket: "party",
+  team_penalty: "party",
+  captain_says: "party",
   ctf: "party",
   dodge: "party",
   bumper: "party",
@@ -765,6 +771,7 @@ const styleOf: Record<string, Style> = {
   boss_sniper: "tension",
   spotlight: "tension",
   roulette: "tension",
+  blind_maze: "tension",
   watch: "tension",
   beach: "tension",
   team_bomb: "tension",
