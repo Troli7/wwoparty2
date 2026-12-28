@@ -1624,7 +1624,7 @@ body[data-phase="lobby"] #stats {
   box-shadow: 0 24px 80px #000d, 0 0 48px #ff9d2e44;
   animation: cnPop 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.05);
 }
-.cn-banner.triple {
+.cn-banner.quad {
   border-color: #ff5470;
   background: radial-gradient(circle at 50% 0%, #3a111df5, #12090ef5 75%);
   box-shadow: 0 24px 80px #000d, 0 0 60px #ff305066;
@@ -1643,7 +1643,7 @@ body[data-phase="lobby"] #stats {
   text-shadow: 0 4px 24px #ff9e24aa;
   letter-spacing: 0.04em;
 }
-.cn-banner.triple h2 {
+.cn-banner.quad h2 {
   color: #ffdfe6;
   text-shadow: 0 4px 28px #ff2e55cc;
 }
@@ -1998,3 +1998,140 @@ body[data-phase="countdown"]::after{content:"";position:fixed;inset:0;pointer-ev
   background:linear-gradient(110deg,#17121e 22%,#17121ede 53%,#17121e77),var(--scene) center 44% / cover;
   box-shadow:0 12px 30px #000b,0 0 20px color-mix(in srgb,var(--suit) 38%, transparent);
 }
+
+/* Round summary and running standings */
+body[data-phase="results"] #card {
+  width: min(47vw, 560px);
+  max-height: 84vh;
+  top: 49%;
+  padding: clamp(10px, 1.8vh, 20px);
+}
+body[data-phase="results"] #card h2 { font-size: clamp(19px, 3.2vh, 27px); margin: 8px 0; }
+.result-tabs { display: flex; padding: 3px; background: #090f19; border: 1px solid #deb27842; }
+.result-tabs button, .decree-vote button {
+  pointer-events: auto;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  background: transparent;
+  color: #c8cbd6;
+  border: 1px solid transparent;
+  font: 700 13px "Segoe UI", sans-serif;
+  padding: 7px;
+}
+.result-tabs button { flex: 1; }
+.result-tabs button:hover, .decree-vote button:enabled:hover { background: #39323a; color: #fff3da; }
+.result-tabs button[aria-pressed=true] { color: #231912; background: #efbe79; }
+.result-game { display: block; color: #d7c6a9; margin: 4px auto; }
+body[data-phase="results"] .rank { padding-block: clamp(3px, .55vh, 7px); white-space: nowrap; }
+.result-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.rank .movement { width: 3.6em; flex: none; font-size: .85em; color: #939fae; }
+.rank .up { color: #7de8ae; }
+.rank .down { color: #ff8a84; }
+.rank .result-extra, .rank .round-gain { padding: 2px 5px; background: #ffffff0d; border-radius: 4px; font-size: .82em; }
+#card .overall .silence { padding: 8px; background: #28374e; letter-spacing: .04em; }
+.overall:has(.silence) .rank { color: #cbd6e3; }
+.active-decree {
+  display: grid;
+  gap: 2px;
+  margin: 6px auto;
+  padding: 6px 10px;
+  border: 1px solid #d5ab6755;
+  background: #d5ab6710;
+  color: #ebdcc7;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.active-decree strong { color: #ffd58a; font-size: 15px; }
+@media (max-width: 800px) {
+  body[data-phase="results"] #card { left: 50%; width: min(96vw, 480px); }
+  .round-table .rank { flex-wrap: wrap; }
+}
+
+/* Council votes and the seeded tournament */
+.decree-vote, .tourney {
+  margin: auto;
+  padding: clamp(10px, 2vh, 24px);
+  display: grid;
+  gap: clamp(6px, 1vw, 16px);
+  max-height: 82vh;
+  overflow: auto;
+  pointer-events: auto;
+  background: linear-gradient(135deg, #101723fa, #1d1716f7);
+  border: 1px solid #b98b51;
+  box-shadow: 0 16px 54px #0009;
+  text-align: center;
+}
+.decree-vote { width: min(94vw, 670px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.decree-vote h3, .tourney h3 { margin: 0; color: #ffd797; letter-spacing: .09em; }
+.decree-vote h3 { grid-column: 1 / -1; font: bold 22px Georgia; }
+.decree-vote button {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 14px;
+  padding: clamp(10px, 2vw, 22px);
+  border-color: #b98b5166;
+  line-height: 1.45;
+  background: #1d2330;
+}
+.decree-vote strong, .decree-vote small { color: #ffda92; }
+.decree-vote button:disabled { cursor: default; opacity: .65; }
+.decree-vote button[aria-pressed=true] { opacity: 1; background: #483323; border-color: #ffda92; }
+.tourney { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: min(96vw, 1120px); }
+.tourney > div { display: grid; grid-template-rows: auto; grid-auto-rows: 1fr; gap: 1.2vh; }
+.tourney h3 { font-size: clamp(10px, 1.2vw, 14px); }
+.pairing {
+  align-self: center;
+  display: grid;
+  gap: 2px;
+  padding: clamp(4px, .9vh, 12px);
+  border: 1px solid #ab87565e;
+  background: #202431;
+  font-size: clamp(11px, 1.75vh, 16px);
+  overflow-wrap: anywhere;
+}
+.pairing small { color: #d7b988; }
+.pairing em, .pairing .pending { color: #abb3c6; font-size: .8em; }
+.pairing .won { color: #ffda81; }
+.pairing .lost { opacity: .48; }
+.pairing.upcoming { border-color: #ffd673; background: #42301e; }
+@media (prefers-reduced-motion: no-preference) {
+  .pairing.upcoming { animation: next-duel .85s ease-in-out infinite alternate; }
+}
+@keyframes next-duel { to { border-color: #fff0bf; box-shadow: 0 0 16px #fbb44780; } }
+@media (max-width: 640px) {
+  .tourney { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Twist effects stay below the HUD and never intercept arena input. */
+#twist-banner {
+  position: fixed;
+  pointer-events: none;
+  z-index: 4;
+  top: max(10vh, 72px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 92vw;
+  padding: 7px 15px;
+  background: #101523ee;
+  color: #ffdd95;
+  border: 1px solid currentColor;
+  text-align: center;
+  font-size: clamp(11px, 1.4vw, 14px);
+}
+#eclipse { display: none; }
+body[data-twist="eclipse"] #eclipse {
+  display: block;
+  position: fixed;
+  pointer-events: none;
+  left: -42vmin;
+  top: -42vmin;
+  width: 84vmin;
+  height: 84vmin;
+  background: radial-gradient(circle closest-side, transparent 32%, #030614aa 75%, #030614ee);
+  box-shadow: 0 0 0 110vmax #030614ee;
+}
+body[data-twist="turbo"]:after { box-shadow: inset 0 0 8vmin #ffbc385c, inset 0 0 2vmin #ffdf7380; }
+body[data-twist="mirror"]:after { box-shadow: inset 0 0 10vmin #982cff99, inset 0 0 2vmin #cc88ffbb; }
+body[data-twist="mirror"] #twist-banner { color: #e6bfff; }

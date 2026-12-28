@@ -256,6 +256,9 @@ io.on("connection", (socket) => {
   socket.on("bet", (target, version) => {
     if (room && player && Number.isInteger(target)) room.game.placeBet(player.id,target,version);
   });
+  socket.on("decree", (choice, version) => {
+    if (room && player && Number.isInteger(choice)) room.game.voteDecree(player.id, choice, version);
+  });
   socket.on("pick", (chosen) => {
     if (!room || !player || typeof chosen !== "string") return;
     if (!games.includes(chosen as Game)) return;

@@ -543,8 +543,8 @@ export function direct(
       const close=c.step==="pick"?0:smooth(Math.min(1,c.timer/1.6));
       py=4.64-close*.28;pz=3.72-close*.25;ly=1.49+close*.37;
       fov=43-close*2;
-    } else if(c.step==="collapse"){
-      px=Math.sin(u*3)*2.6;pz=4.5*Math.cos(u*3);py=7.6-3*u;
+    } else if(c.step==="bracket" || c.step==="decree"){
+      px=Math.sin(u*1.8)*5.2;pz=5.4*Math.cos(u*1.8);py=5.2;
       ly=1.1-9*Math.max(0,u-.4)**2;fov=62+u*12;roll=.08*Math.sin(u*43)*u;
     } else if(c.step==="vote"||c.step==="bet"||c.step==="betray"||c.step==="glove"){
       const a=.24+c.timer*.083;

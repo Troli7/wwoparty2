@@ -486,7 +486,7 @@ export function councilProps(root: T.Group) {
                   ? 1 - clamp((c.timer - 0.76) * 3)
                   : 0;
       }
-      if (c.step === "collapse") lit *= 1 - clamp(c.timer * 1.45);
+      if (c.step === "bracket") lit *= 0.85;
       const flicker =
         1 + 0.09 * Math.sin(t * 17 + i * 32) + 0.06 * Math.cos(t * 23 + i);
       obj.position.set(x, 1.133, z);

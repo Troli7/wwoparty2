@@ -113,7 +113,8 @@ const fractures=Array.from({length:12},(_,i)=>{
  const o=batchRigid(g)!;o.material.emissive.setHex(0xde3311);return o;
 });
 export function drop(c:NonNullable<Match["council"]>){
- return c.step==="collapse"?Math.min(16,4.9*Math.max(0,c.timer-1.6)**2):0;
+ void c;
+ return 0;
 }
 
 // --- Great Round Table ---
@@ -363,7 +364,7 @@ export function updateCouncil(
     candleLight.shadow.needsUpdate = true;
   }
 
-  const fall=drop(c),collapse=c.step==="collapse",age=c.roundNext;
+  const fall=drop(c),collapse=c.step==="bracket",age=c.roundNext;
   const act=age===25?5:Math.floor((age-1)/5);
   chamberBg.setHex([0x160d0a,0x101727,0x290d15,0x100b23,0x0d1029,0x140917][act]);
   chamberFog.color.copy(chamberBg);

@@ -1,3 +1,4 @@
+import { decreeInfo, twistInfo } from "./challenge";
 import { suit as cardSuit } from "./cardArt";
 import { maxPlayers } from "./capacity";
 import {archiveOpen,updateChronicle,renderChampion} from "./chronicle";
@@ -276,6 +277,8 @@ function menu() {
   updateChronicle();
   updateCouncil(undefined, [], 0, 0);
   delete document.body.dataset.phase;
+  showTwist();
+  resultView.revision = -1;
   document.body.classList.remove("racing");
   match = undefined;
   closet = false;
@@ -406,6 +409,8 @@ window.onkeydown = (e) => {
     e.target instanceof HTMLInputElement
   )
     return;
+  if ((e.code === "Space" || e.code === "Enter") &&
+      e.target instanceof HTMLButtonElement && e.target.closest(".result-tabs, .decree-vote")) return;
   if (e.code === "Space" && !$("#card").hidden) {
     e.preventDefault();
     document.querySelector<HTMLButtonElement>("#ready")?.click();
@@ -558,6 +563,28 @@ let match: Match | undefined,
 const startButton = $("#start") as HTMLButtonElement;
 const challengeBtn = $("#challengeBtn") as HTMLButtonElement;
 const councilUi = $("#councilUi");
+const twistBanner = document.createElement("div");
+twistBanner.id = "twist-banner";
+twistBanner.hidden = true;
+const eclipse = document.createElement("div");
+eclipse.id = "eclipse";
+document.body.append(eclipse, twistBanner);
+function showTwist(m?: Match) {
+  const twist = m?.phase === "play" ? m.twist : undefined;
+  const effect = twist?.phase === "active" ? twist.id : "";
+  if (document.body.dataset.twist !== effect) document.body.dataset.twist = effect;
+  if (!twist) {
+    if (!twistBanner.hidden) twistBanner.hidden = true;
+    return;
+  }
+  const { icon, title, desc } = twistInfo[twist.id];
+  const seconds = Math.ceil(twist.left);
+  const text = twist.phase === "warn"
+    ? `⚠️ ZA CHWILĘ: ${icon} ${title} (${seconds}s)`
+    : `${icon} ${title} · ${seconds}s — ${desc}`;
+  if (twistBanner.textContent !== text) twistBanner.textContent = text;
+  twistBanner.hidden = false;
+}
 const configBtn = $("#configBtn") as HTMLButtonElement;
 const botBar = $("#botBar");
 const addBotBtn = $("#addBot") as HTMLButtonElement;
@@ -932,6 +959,27 @@ function catBadge(id: string) {
           : cat === "fpp" ? "FPP" : "KLASYCZNA",
   };
 }
+function playerName(id: number) {
+  return state.find(p => p.id === id)?.name ?? "—";
+}
+function markVotes(m: Match, choice: number | undefined = m.decreeVotes?.[me]) {
+  const votes = Object.values(m.decreeVotes ?? {});
+  if (choice === undefined) {
+    const pending = councilUi.querySelector<HTMLButtonElement>(".decree-vote button[aria-pressed=true]");
+    if (pending) choice = Number(pending.value);
+  }
+  councilUi.querySelectorAll<HTMLButtonElement>(".decree-vote button").forEach((button, idx) => {
+    const count = votes.filter(v => v === idx).length;
+    const label = button.querySelector("small")!;
+    const text = (choice === idx ? "✓ Twój wybór · " : "") + "Głosy: " + count;
+    if (label.textContent !== text) label.textContent = text;
+    if (button.disabled !== (choice !== undefined)) button.disabled = choice !== undefined;
+    if (button.getAttribute("aria-pressed") !== String(choice === idx))
+      button.setAttribute("aria-pressed", String(choice === idx));
+  });
+  const timer = councilUi.querySelector(".cn-pick-time");
+  if (timer && m.council) timer.textContent = Math.ceil(Math.max(0, m.council.duration - m.council.timer)) + " s";
+}
 function renderCouncilUi(m: Match) {
   const c = m.council;
   if (m.phase !== "council" || !c) {
@@ -946,7 +994,8 @@ function renderCouncilUi(m: Match) {
 
   // Live lightweight updates without rebuilding DOM every packet
   if (stepKey === lastCouncilStep) {
-    if (c.step === "draw") {
+    if (c.step === "decree") markVotes(m);
+    else if (c.step === "draw") {
       const box = councilUi.querySelector<HTMLElement>(".cn-roulette");
       const nameEl = councilUi.querySelector<HTMLElement>(".cn-rname");
       const catEl = councilUi.querySelector<HTMLElement>(".cn-rcat");
@@ -1006,8 +1055,8 @@ function renderCouncilUi(m: Match) {
     councilCue(
       c.announcement === "silence"
         ? "silence"
-        : c.announcement === "triple"
-          ? "triple"
+        : c.announcement === "quad"
+          ? "triple" // Existing finale fanfare in director.ts
           : "double",
     );
   else if (c.step === "focus") councilCue("focus");
@@ -1019,7 +1068,8 @@ function renderCouncilUi(m: Match) {
   else if (c.step === "vote") councilCue("court");
   else if (c.step === "glove") councilCue("glove");
   else if (c.step === "bet") councilCue("bet");
-  else if (c.step === "collapse") councilCue("collapse");
+  else if (c.step === "bracket") councilCue("glove");
+  else if (c.step === "decree") councilCue("court");
 
   if(m.ceremony){
     const f=m.ceremony;
@@ -1045,17 +1095,55 @@ function renderCouncilUi(m: Match) {
   const multCls = c.multiplier >= 3 ? "x3" : c.multiplier === 2 ? "x2" : "";
   const multTxt = m.special==="glove"?"⚔ PULA 100 PKT":
     c.multiplier >= 3
-      ? "🔥 FINAŁ · PUNKTY ×3"
+      ? "🔥 FINAŁ · PUNKTY ×4"
       : c.multiplier === 2
         ? "⚡ PUNKTY ×2"
         : "PUNKTY ×1";
   top.innerHTML = `<span>🕯 TRYB WYZWANIE &nbsp;·&nbsp; RUNDA ${c.roundNext} / ${m.total}</span><span class="cn-mult ${multCls}">${multTxt}</span>`;
   if(m.silent)top.insertAdjacentHTML("beforeend",'<span class="silence">✧ CISZA</span>');
   councilUi.append(top);
-  if(c.step==="collapse"){
-    const cap=document.createElement("div");cap.className="ceremony descent";
-    cap.innerHTML="<small>XXV · PRÓBA KORONY</small><strong>Ostatnia Wieczerza</strong><span>Ucieczka · Przetrwanie · Wieża</span>";
-    councilUi.append(cap);return;
+  if (c.step === "bracket" && m.tournament) {
+    const { matches, current, done } = m.tournament;
+    const bracket = document.createElement("div");
+    bracket.className = "tourney";
+    for (const stage of new Set(matches.map(game => game.stageLabel))) {
+      const column = document.createElement("div");
+      column.innerHTML = `<h3>${stage}</h3>`;
+      for (const game of matches.filter(g => g.stageLabel === stage)) {
+        const slot = (id: number, from?: number) => {
+          if (id < 0) return `<span class="pending">Zwycięzca #${(from ?? 0) + 1}</span>`;
+          const won = game.winner === id;
+          return `<span class="${won ? "won" : game.loser === id ? "lost" : ""}">${won ? "✓ " : ""}${esc(playerName(id))}</span>`;
+        };
+        const box = document.createElement("div");
+        box.className = "pairing" + (!done && matches[current] === game ? " upcoming" : "");
+        box.innerHTML = `<small>#${game.id + 1} · ${esc(rules[game.game][0])}</small>
+          ${slot(game.a, game.fromA)}<em>vs</em>${slot(game.b, game.fromB)}`;
+        column.append(box);
+      }
+      bracket.append(column);
+    }
+    councilUi.append(bracket);
+    return;
+  }
+  if (c.step === "decree") {
+    const panel = document.createElement("div");
+    panel.className = "decree-vote";
+    panel.innerHTML = '<h3>Wybierz dekret rundy · <span class="cn-pick-time"></span></h3>';
+    m.decreeOptions?.forEach((id, idx) => {
+      const info = decreeInfo[id];
+      const button = document.createElement("button");
+      button.value = String(idx);
+      button.innerHTML = `<strong>${info.icon} ${info.title}</strong><span>${info.desc}</span><small></small>`;
+      button.onclick = () => {
+        socket.emit("decree", idx, m.revision);
+        markVotes(m, idx);
+      };
+      panel.append(button);
+    });
+    councilUi.append(panel);
+    markVotes(m);
+    return;
   }
   if(c.step==="glove"||c.step==="betray"){
     const glove=c.step==="glove";
@@ -1107,13 +1195,13 @@ function renderCouncilUi(m: Match) {
 
   if (c.step === "milestone") {
     const banner = document.createElement("div");
-    banner.className = "cn-banner" + (c.announcement === "triple" ? " triple" : "");
+    banner.className = "cn-banner" + (c.announcement === "quad" ? " quad" : "");
     if(c.announcement==="silence"){
       banner.classList.add("quiet");
       banner.innerHTML="<small>RUNDA 21  /  25</small><h2>Cisza</h2><p>Od teraz widzisz tylko wyniki rund. Klasyfikację poznamy podczas wielkiego finału.</p>";
-    }else if (c.announcement === "triple") {
+    }else if (c.announcement === "quad") {
       banner.classList.add("eclipse-note");
-      banner.innerHTML = `<small>🔥 OSTATNIA, 25. GRA WYZWANIA 🔥</small><h2>PUNKTY ×3!</h2><p>Wszystko jeszcze może się odwrócić — w ostatniej rundzie punkty liczą się potrójnie!</p>`;
+      banner.innerHTML = `<small>XXV · FINAŁOWY TURNIEJ 1v1</small><h2>PUNKTY ×4</h2><p>Wygrywasz pojedynek i przechodzisz dalej. O punktach decyduje miejsce w turnieju.</p>`;
     } else {
       banner.innerHTML = `<small>⚡ ZA NAMI 10 GIER ⚡</small><h2>PUNKTY ×2!</h2><p>Od teraz do 24. rundy gry dają podwójne punkty. Pojedynek ma stałą stawkę.</p>`;
     }
@@ -1127,7 +1215,7 @@ function renderCouncilUi(m: Match) {
   if (c.step === "intro") {
     const cap = document.createElement("div");
     cap.className = "cn-caption";
-    cap.innerHTML = `<small>Ciemna Sala Narad</small><strong>Zaczyna się Wyzwanie!</strong><p>25 gier · Po 10 rundach punkty ×2 · Ostatnia gra ×3 · Przegrany wybiera kolejną grę</p>`;
+    cap.innerHTML = `<small>Ciemna Sala Narad</small><strong>Zaczyna się Wyzwanie!</strong><p>25 gier · Po 10 rundach punkty ×2 · Turniej 1v1 ×4 · Przegrany wybiera kolejną grę</p>`;
     bottom.append(cap);
   } else if (c.step === "draw") {
     const r = document.createElement("div");
@@ -1190,10 +1278,13 @@ function renderCouncilUi(m: Match) {
   councilUi.append(bottom);
 }
 
+let resultView = { revision: -1, overall: false, manual: false, switchAt: 0 };
 let awardsUnlocked = false;
 function display(m: Match) {
+  if (m.phase !== "results") resultView.revision = -1;
   updateChronicle(m,state);
   scoreboard(m);
+  showTwist(m);
   renderCouncilUi(m);
 
   const host = state[0]?.id === me;
@@ -1249,7 +1340,7 @@ function display(m: Match) {
               ? m.challenge
                 ? "Ogłoś Zwycięzcę Wyzwania!"
                 : "Ogłoś Zwycięzcę!"
-              : "Dalej") +
+              : "Gotowy") +
         "   ·   " +
         (humans.length - waiting.length) +
         "/" +
@@ -1348,7 +1439,7 @@ function display(m: Match) {
   const holder = state.find((p) => p.id === m.holder);
   const multBadge =
     m.multiplier >= 3
-      ? "　🔥 ×3"
+      ? "　🔥 ×4"
       : m.multiplier === 2
         ? "　⚡ ×2"
         : "";
@@ -1382,10 +1473,18 @@ function display(m: Match) {
     parent.append(el);
     return el;
   }
+  function decreeBadge() {
+    if (!m.decree) return;
+    const info = decreeInfo[m.decree];
+    const pair = m.decree === "pact" && m.pactPair ? " · " + m.pactPair.map(playerName).join(" + ") : "";
+    const badge = line("div", "", "active-decree");
+    line("strong", info.icon + " " + info.title + pair, "", badge);
+    line("span", info.desc, "", badge);
+  }
   if (intro) {
     const multText =
       m.multiplier >= 3
-        ? "　•　🔥 FINAŁ: PUNKTY ×3"
+        ? "　•　🔥 FINAŁ: PUNKTY ×4"
         : m.multiplier === 2
           ? "　•　⚡ PUNKTY ×2"
           : "";
@@ -1399,6 +1498,7 @@ function display(m: Match) {
         multText,
     );
     line("h2", title);
+    decreeBadge();
     if(isBossGame(m.game))line("p","Twoja rola · "+({
       boss_dragon:["Rycerz · podejdź do balisty i naciśnij LPM","Smok · A/D lot, LPM ogień, Spacja pocisk"],
       boss_titan:["Łowca · LPM strzał, Spacja skok","Tytan · LPM cios, Spacja fala, Q erupcja, Shift pancerna szarża"],
@@ -1539,11 +1639,11 @@ function display(m: Match) {
           m.total +
           (m.multiplier > 1 ? `  •  PUNKTY ×${m.multiplier}` : ""),
     );
-    line("h2", final ? (m.challenge ? (sorted[1]?.score===sorted[0]?.score?"Mistrzowie Wyzwania":"Mistrz Wyzwania") : "Podium") : "Wyniki · " + title);
+    const heading = line("h2", final ? (m.challenge ? (sorted[1]?.score===sorted[0]?.score?"Mistrzowie Wyzwania":"Mistrz Wyzwania") : "Podium") : "Tabela za tę rundę");
     const suspenseBanner = dramaticFinal
       ? line("div", "🥁 Werble... Podliczamy ostateczne wyniki...", "final-suspense")
       : null;
-    if(m.silent)line("small","CISZA  •  Klasyfikacja ukryta do finału","silence");
+    if (!final) decreeBadge();
     if(!final && m.special==="bet"){
       const picked=state.find(p=>p.id===m.bets?.[me]);
       line("small",picked?"Twój typ · "+picked.name+(self?.betBonus?"   ✓  +"+self.betBonus+" pkt":"   ·  0 pkt"):"Bez zakładu","bet-result");
@@ -1558,14 +1658,54 @@ function display(m: Match) {
     }
     if(!final&&m.special==="glove")line("small","Pojedynek · pula 100 pkt","bet-result");
     const table = line("div", "", "standings");
+    if (!final) {
+      if (resultView.revision !== m.revision)
+        resultView = { revision: m.revision, overall: false, manual: false, switchAt: performance.now() + 3400 };
+      const tabs = line("div", "", "result-tabs");
+      card.insertBefore(tabs, heading);
+      const roundTab = line("button", "Ta runda", "", tabs);
+      const overallTab = line("button", "Tabela ogólna", "", tabs);
+      const overall = line("div", "", "standings overall");
+      table.classList.add("round-table");
+      line("small", m.special === "tournament" ? "Turniej 1v1" : title, "result-game", table);
+      if (m.silent) line("small", "CISZA • Klasyfikacja ogólna ukryta do finału", "silence", overall);
+      const players = m.silent ? state : ranking(true);
+      players.forEach((p, i) => {
+        const row = line("div", m.silent ? "?" : (i + 1) + ".", "rank", overall);
+        row.style.borderLeft = "3px solid #" + resolveColor(p.id, p.color ?? 0).toString(16).padStart(6, "0");
+        if (p.id === me) row.style.background = "#ffe0a211";
+        const change = m.round === 1 || m.silent ? 0 : p.rankDelta;
+        line("span", change > 0 ? "▲ +" + change : change < 0 ? "▼ " + change : "—",
+          "movement " + (change > 0 ? "up" : change < 0 ? "down" : ""), row);
+        line("div", p.name, "result-name", row);
+        line("small", "+" + p.gain, "round-gain", row);
+        line("span", m.silent ? "? pkt" : p.score + " pkt", "", row);
+      });
+      function select(overallVisible: boolean) {
+        resultView.overall = overallVisible;
+        table.hidden = overallVisible;
+        overall.hidden = !overallVisible;
+        heading.textContent = overallVisible ? "Tabela ogólna" : "Tabela za tę rundę";
+        roundTab.setAttribute("aria-pressed", String(!overallVisible));
+        overallTab.setAttribute("aria-pressed", String(overallVisible));
+      }
+      select(resultView.overall);
+      const timer = window.setTimeout(() => {
+        if (tabs.isConnected && !resultView.manual) select(true);
+      }, Math.max(0, resultView.switchAt - performance.now()));
+      [roundTab, overallTab].forEach(button => {
+        button.onclick = () => {
+          clearTimeout(timer);
+          resultView.manual = true;
+          select(button === overallTab);
+        };
+      });
+    }
     const champRows: HTMLElement[] = [];
     sorted.forEach((p, i) => {
-      const rank =
-        1 +
-        sorted.findIndex((q) =>
-          final ? q.score === p.score : q.gain === p.gain,
-        );
-      const row = line("div", rank + ".  " + p.name, "rank", table);
+      const rank = final ? 1 + sorted.findIndex(q => q.score === p.score) : i + 1;
+      const row = line("div", rank + ". " + (final ? p.name : ""), "rank", table);
+      if (!final) line("div", p.name, "result-name", row);
       row.style.borderLeft =
         "3px solid #" +
         resolveColor(p.id, p.color ?? 0).toString(16).padStart(6, "0");
@@ -1576,14 +1716,14 @@ function display(m: Match) {
         champRows.push(row);
       } else {
         row.style.animationDelay =
-          (dramaticFinal ? 0.55 : 0) + (sorted.length - i) * 0.14 + "s";
+          final ? (dramaticFinal ? 0.55 : 0) + (sorted.length - i) * 0.14 + "s" : i * 0.035 + "s";
       }
-      const result = p.sim
+      const result = m.special === "tournament" ? rank + ". miejsce" : p.sim
         ? eventScore(p, m)
         : m.game === "mill"
           ? -p.metric + " ⚙"
           : m.game === "castle"
-            ? p.metric + " traf."
+            ? Math.max(0, 3 - p.metric) + " ♥"
             : race
               ? p.finishTime
                 ? p.finishTime.toFixed(2) + " s"
@@ -1598,6 +1738,12 @@ function display(m: Match) {
                     ? Math.ceil(100 - p.metric * 12.5) + "%"
                     : "Ocalał";
       line("small", final ? "" : result, "", row);
+      if (!final) {
+        if (p.delta) line("span", (p.delta > 0 ? "+" : "") + p.delta + " ◆", "result-extra", row);
+        if (p.betBonus) line("span", "+" + p.betBonus + " ★", "result-extra", row);
+        line("span", "+" + p.gain + " pkt", "", row);
+        return;
+      }
       const score = line("span", "", "", row);
       const start =
         performance.now() +
@@ -1606,14 +1752,7 @@ function display(m: Match) {
         const now = performance.now();
         if (!score.isConnected) return;
         const t = Math.max(0, Math.min(1, (now - start) / 1050));
-        const extra=final?"":p.delta?(p.delta>0?" +":" ")+p.delta+" ◆":p.betBonus?"  +"+p.betBonus+" ★":"";
-        if(m.silent){score.textContent="+"+p.gain+extra+" pkt";return}
-        score.textContent =
-          (final
-            ? ""
-            : "+" + p.gain + (m.multiplier > 1 ? ` (×${m.multiplier})` : "") + extra + "  ·  ") +
-          Math.round(p.score - (final ? p.score : p.gain+p.betBonus+p.delta) * (1 - t) ** 3) +
-          " pkt";
+        score.textContent = Math.round(p.score * (1 - (1 - t) ** 3)) + " pkt";
         if (t < 1) setTimeout(count, 40);
       }
       count();
@@ -1857,7 +1996,10 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
     fill = 1;
   if (m?.phase === "play" && p) {
     const s = p.sim;
-    if(p.spectator)text="⚔ "+state.filter(q=>!q.spectator).map(q=>q.name).join("  vs  ")+" • 100 PKT";
+    const duel = m.special === "tournament" && m.tournament?.matches[m.tournament.current];
+    if (p.spectator && duel)
+      text = `⚔ TURNIEJ 1v1 (×4) · ${duel.stageLabel}: ${playerName(duel.a)} vs ${playerName(duel.b)}`;
+    else if(p.spectator)text="⚔ "+state.filter(q=>!q.spectator).map(q=>q.name).join("  vs  ")+" • 100 PKT";
     else if(m.game==="supper"&&s){
       const stage=Math.max(0,s.hp);
       const time=Math.max(0,(stage+1)*45-m.elapsed);
@@ -2158,7 +2300,7 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
         }
       }
   }
-  if(m?.phase==="play" && p?.sim && !p.out){
+  if(m?.phase==="play" && p?.sim && !p.out && !p.spectator){
     const s=p.sim,ammo=s.ammo;
     if(ammo){
       const left=Math.max(0,2.6-Math.hypot(s.x-ammo.x,s.z-ammo.z));
@@ -2237,7 +2379,7 @@ renderer.setAnimationLoop((now) => {
           ),
         }
       : match;
-  const mode = eventView(smoothMatch, match?.special==="glove"?visibleState.filter(p=>!p.spectator):visibleState, me, dt);
+  const mode = eventView(smoothMatch, (match?.special==="glove" || match?.special==="tournament")?visibleState.filter(p=>!p.spectator):visibleState, me, dt);
   if(match)establishArena(match,now);
   const local = state.find((p) => p.id === me);
   showCue(match, local);
@@ -2595,6 +2737,15 @@ renderer.setAnimationLoop((now) => {
       m.animate(dt, 0, false, 0, 0, 0);
       m.marker.visible = false;
     }
+  }
+  if (document.body.dataset.twist === "eclipse") {
+    const focus = models[me]?.root;
+    if (focus?.visible && !local?.out) point.copy(focus.position).project(camera);
+    else point.set(0, 0, 0);
+    const onScreen = Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1;
+    const x = onScreen ? Math.round((point.x + 1) * innerWidth / 2) : innerWidth / 2;
+    const y = onScreen ? Math.round((1 - point.y) * innerHeight / 2) : innerHeight / 2;
+    eclipse.style.transform = `translate3d(${x}px, ${y}px, 0)`;
   }
   if (!playing) {
     for (const a of sparks) a.life = 0;

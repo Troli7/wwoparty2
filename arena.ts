@@ -1,7 +1,26 @@
 import { separate, roofBounds, streetBounds, titanBounds } from "./combat";
 import { reactor, RoundSpace, rings, boxes } from "./space";
 import { placementPoints } from "./capacity";
-import {challengeRounds,schedule,duelGames,steal,duelReward,type HistoryRow,type Slot} from "./challenge";
+import {
+  challengeRounds,
+  decreeRounds,
+  schedule,
+  duelGames,
+  steal,
+  duelReward,
+  drawDecrees,
+  allTwists,
+  twistInfo,
+  buildBracket,
+  advanceBracket,
+  tournamentPlacements,
+  type HistoryRow,
+  type Slot,
+  type DecreeId,
+  type TwistId,
+  type TournamentState,
+} from "./challenge";
+import { isFpp } from "./fpp";
 import { lobbyRadius, springs, tokenAt } from "./rules";
 import { initBoard, board } from "./festival";
 import { roofCover,isChaos, initChaosBoard } from "./chaosGames";
@@ -250,7 +269,7 @@ export function arena() {
     lock = 0;
   let challenge = false;
   let usedGames: Game[] = [];
-  type CouncilStep = "intro" | "draw" | "milestone" | "focus" | "pick" | "reveal" | "bet" | "finale" | "betray" | "glove" | "vote" | "collapse";
+  type CouncilStep = "intro" | "draw" | "milestone" | "focus" | "pick" | "reveal" | "bet" | "finale" | "betray" | "glove" | "vote" | "decree" | "bracket";
   let council: {
     step: CouncilStep;
     timer: number;
@@ -260,14 +279,55 @@ export function arena() {
     options: Game[];
     chosen: Game | "";
     multiplier: number;
-    announcement: "" | "double" | "triple" | "silence";
+    announcement: "" | "double" | "quad" | "silence";
     roundNext: number;
   } | null = null;
   let plan=new Map<number,Slot>(),history:HistoryRow[]=[];
   let actor=-1,target=-1;
   let matchId="";
+  // Rank delta tracking (overall rank before current round)
+  const prevRank = new Map<number, number>();
+  // Decree state
+  let decreeOptions: [DecreeId, DecreeId] | [] = [];
+  let activeDecree: DecreeId | "" = "";
+  const decreeVotes = new Map<number, 0 | 1>();
+  let pactPair: [number, number] | null = null;
+  let leaderBeforeRound = -1;
+  // Mid-round random twist state
+  let plannedTwist: { id: TwistId; triggerAt: number } | null = null;
+  let activeTwist: { id: TwistId; phase: "warn" | "active"; left: number } | null = null;
+  let turboCounter = 0;
+  // Round 25 1v1 Tournament Bracket state
+  let tournament: TournamentState | null = null;
+
   function special(n=round){return challenge?plan.get(n)?.kind:undefined}
-  function fighting(p:Player){return special()!=="glove"||p.id===actor||p.id===target}
+  function fighting(p:Player){
+    if(special()==="tournament" && tournament && !tournament.done){
+      const m = tournament.matches[tournament.current];
+      return !!m && (p.id === m.a || p.id === m.b);
+    }
+    return special()!=="glove"||p.id===actor||p.id===target;
+  }
+  function voteDecree(id: number, choice: number, version: number) {
+    if (
+      phase !== "council" ||
+      council?.step !== "decree" ||
+      version !== revision ||
+      (choice !== 0 && choice !== 1) ||
+      decreeVotes.has(id) ||
+      !players.some((p) => p.id === id)
+    )
+      return;
+    decreeVotes.set(id, choice);
+  }
+  function capturePrevRanks() {
+    prevRank.clear();
+    for (const p of players) {
+      prevRank.set(p.id, 1 + players.filter((q) => q.score > p.score).length);
+    }
+    const top = [...players].sort((a, b) => b.score - a.score)[0];
+    leaderBeforeRound = top ? top.id : -1;
+  }
   function chooseTarget(id:number,other:number,version:number){
     if(phase!=="council"||!council||revision!==version||id!==actor||other===id||target!==-1||
       !players.some(p=>p.id===id)||!players.some(p=>p.id===other))return;
@@ -329,17 +389,36 @@ export function arena() {
   }
   function currentMultiplier(nextRound = round) {
     if(special(nextRound)==="glove")return 1;
-    if (challenge) return nextRound >= total ? 3 : nextRound > 10 ? 2 : 1;
+    if (challenge) return nextRound >= total ? 4 : nextRound > 10 ? 2 : 1;
     return nextRound === total && total > 1 ? 2 : 1;
   }
   function drawUnused(count: number): Game[] {
     const reserve=duelGames.filter(g=>!usedGames.includes(g));
     const needDuel=[...plan].some(([n,s])=>n>round&&s.kind==="glove");
+    // Team & 1vAll games are now allowed during betray! Only mask & court restrict them.
     const pool=games.filter(g=>!usedGames.includes(g)&&
-      !(["betray","mask","court"].includes(special(round+1)??"")&&isTeamGame(g))&&
+      !(["mask","court"].includes(special(round+1)??"")&&isTeamGame(g))&&
       !(special(round+1)==="mask"&&["depot","sniper","fireflies","ronin","sunflight","driftshaft","duel","climb","fishing","lava","corsairs","balloon","deep","rally","stack","tron","bumper","curl","shield","forge","echo","lunar","bow","beach"].includes(g))&&
       !(needDuel&&reserve.length<=3&&reserve.includes(g)));
-    return shuffle([...pool]).slice(0, count);
+    if (count !== 3 || pool.length <= 3) return shuffle([...pool]).slice(0, count);
+    // Category-balanced 3-card draw so all game types (team/1vAll, FPP, chaos/grand, classic/party) appear regularly!
+    const buckets: Game[][] = [
+      shuffle(pool.filter((g) => isTeamGame(g))),
+      shuffle(pool.filter((g) => isFpp(g))),
+      shuffle(pool.filter((g) => isChaos(g) || isGrand(g))),
+      shuffle(pool.filter((g) => !isTeamGame(g) && !isFpp(g) && !isChaos(g) && !isGrand(g))),
+    ].filter((b) => b.length > 0);
+    shuffle(buckets);
+    const chosen: Game[] = [];
+    for (const b of buckets) {
+      if (chosen.length >= count) break;
+      chosen.push(b.pop()!);
+    }
+    if (chosen.length < count) {
+      const rest = shuffle(pool.filter((g) => !chosen.includes(g)));
+      while (chosen.length < count && rest.length) chosen.push(rest.pop()!);
+    }
+    return chosen;
   }
   function enterCouncil(step: CouncilStep, duration: number) {
     phase = "council";
@@ -481,8 +560,33 @@ export function arena() {
     shots = [];
     wave = 0;
     for (const p of players) p.shield = 0;
-    round++;
+    const inTournament = challenge && tournament && !tournament.done;
+    if (!inTournament || round < challengeRounds) {
+      capturePrevRanks();
+      round++;
+    }
     game = queue.shift()!;
+    // Schedule random mid-round twist (~32% of normal Challenge rounds, not glove/tournament)
+    plannedTwist = null;
+    activeTwist = null;
+    turboCounter = 0;
+    if (
+      challenge &&
+      !inTournament &&
+      special() !== "glove" &&
+      Math.random() < 0.32
+    ) {
+      const candidates =
+        special() === "mask"
+          ? allTwists.filter((x) => x !== "eclipse")
+          : allTwists;
+      const tid = candidates[Math.floor(Math.random() * candidates.length)];
+      const dur = seconds[game] || 48;
+      plannedTwist = {
+        id: tid,
+        triggerAt: Math.max(8, Math.round(dur * (0.28 + Math.random() * 0.18))),
+      };
+    }
     const active=players.filter(fighting);
     serial = game === "mill" ? Math.max(2, Math.ceil(active.length / 3)) : 0;
     coins = Array.from({length: serial}, (_,i) => i);
@@ -566,6 +670,16 @@ export function arena() {
     phase = "lobby";
     challenge = false;
     bets.clear(); announced=[];plan.clear();history=[];actor=target=-1;
+    prevRank.clear();
+    decreeOptions = [];
+    activeDecree = "";
+    decreeVotes.clear();
+    pactPair = null;
+    leaderBeforeRound = -1;
+    plannedTwist = null;
+    activeTwist = null;
+    turboCounter = 0;
+    tournament = null;
     usedGames = [];
     council = null;
     awards = [];
@@ -835,20 +949,68 @@ export function arena() {
           }
         if(bets.size===players.length) council.duration=Math.min(council.duration,council.timer+1.25);
       }
+      if (council.step === "decree") {
+        for (const p of players)
+          if (p.bot && !decreeVotes.has(p.id) && council.timer > 0.65 + p.id * 0.16) {
+            voteDecree(p.id, Math.random() < 0.5 ? 0 : 1, revision);
+          }
+        if (decreeVotes.size === players.length)
+          council.duration = Math.min(council.duration, council.timer + 1.1);
+      }
       council.timer += dt;
       if (council.timer >= council.duration) {
-        if (council.step === "finale") advanceFinale();
-        else if (council.step === "intro") {
-          enterCouncil("draw", 3.9);
-        } else if (council.step === "draw") {
-          const picked = (council.chosen || council.options[0] || games[0]) as Game;
+        const launchRound = () => {
+          const picked = (council!.chosen || council!.options[0] || games[0]) as Game;
           usedGames.push(picked);
           queue = [picked];
           council = null;
           prepare();
+        };
+        const maybeDecreeOrLaunch = () => {
+          if (
+            decreeRounds.includes(council!.roundNext) &&
+            council!.roundNext < challengeRounds &&
+            special(council!.roundNext) !== "glove"
+          ) {
+            decreeOptions = drawDecrees(council!.roundNext, seed + council!.roundNext * 13);
+            decreeVotes.clear();
+            activeDecree = "";
+            pactPair = null;
+            enterCouncil("decree", 7);
+          } else {
+            activeDecree = "";
+            pactPair = null;
+            launchRound();
+          }
+        };
+        if (council.step === "finale") advanceFinale();
+        else if (council.step === "intro") {
+          enterCouncil("draw", 3.9);
+        } else if (council.step === "draw") {
+          activeDecree = "";
+          pactPair = null;
+          launchRound();
         } else if (council.step === "milestone") {
-          if(council.roundNext===challengeRounds)enterCouncil("collapse",4.4);
-          else enterCouncil("focus", 2.7);
+          if (council.roundNext === challengeRounds) {
+            const seeded = shuffle([...players])
+              .sort((a, b) => b.score - a.score)
+              .map((p) => p.id);
+            tournament = buildBracket(seeded, usedGames);
+            activeDecree = "";
+            pactPair = null;
+            enterCouncil("bracket", 3.4);
+          } else enterCouncil("focus", 2.7);
+        } else if (council.step === "bracket") {
+          const cur = tournament?.matches[tournament.current];
+          if (!cur) {
+            council = null;
+            phase = "awards";
+            revision++;
+          } else {
+            queue = [cur.game];
+            council = null;
+            prepare();
+          }
         } else if (council.step === "focus") {
           const picker = players.find((p) => p.id === council!.pickerId);
           council.options = drawUnused(3);
@@ -860,28 +1022,42 @@ export function arena() {
             drawUnused(1)[0];
           council.chosen = auto;
           enterCouncil("reveal", 2.2);
-        } else if(council.step==="collapse"){
-          queue=["supper"];council=null;prepare();
-        } else if(council.step==="reveal"&&special(council.roundNext)==="betray"){
-          enterCouncil("betray",12);
-        } else if (council.step === "reveal" && special(council.roundNext)==="bet") {
+        } else if (council.step === "reveal" && special(council.roundNext) === "betray") {
+          enterCouncil("betray", 12);
+        } else if (council.step === "reveal" && special(council.roundNext) === "bet") {
           bets.clear();
           enterCouncil("bet", 13);
-        } else if(council.step==="reveal" && special(council.roundNext)==="court"){
+        } else if (council.step === "reveal" && special(council.roundNext) === "court") {
           bets.clear();
-          enterCouncil("vote",13);
-        } else if (council.step === "reveal" || council.step==="vote" || council.step==="bet" || council.step==="betray") {
-          if(council.step==="vote"){
-            const counts=players.map(p=>({id:p.id,n:[...bets.values()].filter(id=>id===p.id).length}));
-            const high=Math.max(...counts.map(v=>v.n));
-            target=shuffle(counts.filter(v=>v.n===high))[0].id;
+          enterCouncil("vote", 13);
+        } else if (council.step === "decree") {
+          let v0 = 0, v1 = 0;
+          for (const v of decreeVotes.values()) if (v === 0) v0++; else v1++;
+          const winIdx = v0 === v1 ? (Math.random() < 0.5 ? 0 : 1) : v0 > v1 ? 0 : 1;
+          activeDecree = decreeOptions[winIdx] || "";
+          if (activeDecree === "pact" && players.length >= 2) {
+            const pair = shuffle([...players]).slice(0, 2);
+            pactPair = [pair[0].id, pair[1].id];
+          } else {
+            pactPair = null;
           }
-          if(council.step!=="bet") bets.clear();
-          const picked = (council.chosen || council.options[0] || games[0]) as Game;
-          usedGames.push(picked);
-          queue = [picked];
-          council = null;
-          prepare();
+          launchRound();
+        } else if (
+          council.step === "reveal" ||
+          council.step === "vote" ||
+          council.step === "bet" ||
+          council.step === "betray"
+        ) {
+          if (council.step === "vote") {
+            const counts = players.map((p) => ({
+              id: p.id,
+              n: [...bets.values()].filter((id) => id === p.id).length,
+            }));
+            const high = Math.max(...counts.map((v) => v.n));
+            target = shuffle(counts.filter((v) => v.n === high))[0].id;
+          }
+          if (council.step !== "bet") bets.clear();
+          maybeDecreeOrLaunch();
         }
       }
       return false;
@@ -910,8 +1086,8 @@ export function arena() {
             if(next?.kind==="betray"&&!players.some(p=>p.id===actor))plan.delete(nextR);
             bets.clear();
             const mult = currentMultiplier(nextR);
-            const announcement: "" | "double" | "triple" | "silence" =
-              round === 10 ? "double" : nextR === 21 ? "silence" : nextR === total ? "triple" : "";
+            const announcement: "" | "double" | "quad" | "silence" =
+              round === 10 ? "double" : nextR === 21 ? "silence" : nextR === total ? "quad" : "";
             council = {
               step: announcement ? "milestone" : "focus",
               timer: 0,
@@ -976,6 +1152,86 @@ export function arena() {
           game === "boulder") &&
           alive.every((p) => p.finishTime));
     if (roundOver) {
+      activeTwist = null;
+      plannedTwist = null;
+      // Round 25 1v1 Tournament Bracket match completion!
+      if (challenge && special() === "tournament" && tournament && !tournament.done) {
+        const cur = tournament.matches[tournament.current];
+        const pa = players.find((p) => p.id === cur.a);
+        const pb = players.find((p) => p.id === cur.b);
+        let winnerId = cur.a;
+        if (pa && pb) {
+          if (pa.out && !pb.out) winnerId = pb.id;
+          else if (pb.out && !pa.out) winnerId = pa.id;
+          else if (pa.metric < pb.metric) winnerId = pa.id;
+          else if (pb.metric < pa.metric) winnerId = pb.id;
+          else {
+            winnerId =
+              tournament.seeds.indexOf(pa.id) <= tournament.seeds.indexOf(pb.id)
+                ? pa.id
+                : pb.id;
+          }
+        } else if (pb && !pa) {
+          winnerId = pb.id;
+        }
+        // Revert any premature elimination awards from this individual 1v1 match
+        for (const p of players) {
+          if (p.gain) {
+            p.score -= p.gain;
+            p.gain = 0;
+          }
+        }
+        const finished = advanceBracket(tournament, winnerId);
+        if (!finished) {
+          council = {
+            step: "bracket",
+            timer: 0,
+            duration: 3.4,
+            pickerId: winnerId,
+            pickerName: players.find((p) => p.id === winnerId)?.name || "",
+            options: [],
+            chosen: tournament.matches[tournament.current].game,
+            multiplier: 4,
+            announcement: "",
+            roundNext: challengeRounds,
+          };
+          enterCouncil("bracket", 3.4);
+          left = 0;
+          holder = -1;
+          return false;
+        }
+        // Tournament complete! Award ×4 points based on final bracket placement!
+        const placements = tournamentPlacements(tournament);
+        for (const p of players) {
+          const place = placements.get(p.id) ?? players.length;
+          award(p, place);
+        }
+        history.push({
+          game,
+          special: "tournament",
+          scores: players.map((p) => ({
+            spectator: false,
+            id: p.id,
+            name: p.name,
+            score: p.score,
+            gain: p.gain,
+            delta: p.delta,
+            bet: 0,
+          })),
+        });
+        phase = "results";
+        revision++;
+        for (const p of players) {
+          p.ready = p.bot;
+          p.keys.clear();
+          p.taps.clear();
+          p.aim = p.pitch = 0;
+        }
+        left = 0;
+        holder = -1;
+        return false;
+      }
+
       if (isTeam) {
         if (game === "boss_tag") {
           if (t1Alive > 0) {
@@ -1038,7 +1294,54 @@ export function arena() {
           p.score+=p.betBonus;
         }
       }
-      if(challenge)history.push({game,special:special(),scores:players.map(p=>({
+      // Apply active Decree post-round effects
+      if (activeDecree) {
+        const activeList = players.filter(fighting);
+        if (activeDecree === "bounty") {
+          const leader = players.find((p) => p.id === leaderBeforeRound);
+          const leaderGain = leader ? leader.gain : -1;
+          for (const p of activeList) {
+            if (p.id !== leaderBeforeRound && p.gain > leaderGain) {
+              p.delta += 60;
+              p.score += 60;
+            }
+          }
+        } else if (activeDecree === "pact" && pactPair) {
+          const a = players.find((p) => p.id === pactPair![0]);
+          const b = players.find((p) => p.id === pactPair![1]);
+          if (a && b) {
+            const avg = Math.round((a.gain + b.gain) / 2);
+            const da = avg - a.gain,
+              db = avg - b.gain;
+            a.delta += da;
+            a.score += da;
+            b.delta += db;
+            b.score += db;
+          }
+        } else if (activeDecree === "vabanque" && activeList.length >= 2) {
+          const ordered = [...activeList].sort((a, b) => b.gain - a.gain);
+          const cut = Math.ceil(ordered.length / 2);
+          ordered.forEach((p, idx) => {
+            if (idx < 2) {
+              const bonus = Math.round(p.gain * 0.5);
+              p.delta += bonus;
+              p.score += bonus;
+            } else if (idx >= cut) {
+              p.delta -= p.gain;
+              p.score -= p.gain;
+            }
+          });
+        } else if (activeDecree === "jackpot" && activeList.length) {
+          const top = Math.max(...activeList.map((p) => p.gain));
+          for (const p of activeList) {
+            if (p.gain === top) {
+              p.delta += 80;
+              p.score += 80;
+            }
+          }
+        }
+      }
+      if(challenge)history.push({game,special:special(),decree:activeDecree||undefined,scores:players.map(p=>({
         spectator:!fighting(p),
         id:p.id,name:p.name,score:p.score,gain:p.gain,delta:p.delta,bet:p.betBonus,target:bets.get(p.id)??(actor===p.id?target:undefined)
       }))});
@@ -1056,6 +1359,27 @@ export function arena() {
     }
     space.advance(game, alive.length, dt);
     shared.space = space.factor;
+    // Update mid-round random twist lifecycle
+    if (plannedTwist && !activeTwist) {
+      const elapsedNow = seconds[game] - left;
+      if (elapsedNow >= plannedTwist.triggerAt) {
+        activeTwist = { id: plannedTwist.id, phase: "warn", left: 2.0 };
+        plannedTwist = null;
+      }
+    } else if (activeTwist) {
+      activeTwist.left -= dt;
+      if (activeTwist.left <= 0) {
+        if (activeTwist.phase === "warn") {
+          activeTwist = {
+            id: activeTwist.id,
+            phase: "active",
+            left: twistInfo[activeTwist.id].duration,
+          };
+        } else {
+          activeTwist = null;
+        }
+      }
+    }
     if (isEvent(game)) {
       for (const p of alive) if (p.taps.size) p.stats.actions += p.taps.size;
       const lost = simulate(
@@ -1196,6 +1520,17 @@ export function arena() {
       ceremony:ceremony(),
       betReward,
       bets: challenge && (council?.step==="bet" || council?.step==="vote" || phase==="results") ? Object.fromEntries(bets) as Record<number,number> : undefined,
+      decree: challenge && activeDecree ? activeDecree : undefined,
+      decreeOptions: challenge && council?.step === "decree" ? decreeOptions : undefined,
+      decreeVotes: challenge && council?.step === "decree" ? (Object.fromEntries(decreeVotes) as Record<number, 0 | 1>) : undefined,
+      pactPair: challenge && activeDecree === "pact" ? pactPair : undefined,
+      twist: activeTwist ? { id: activeTwist.id, phase: activeTwist.phase, left: Math.max(0, Math.round(activeTwist.left * 10) / 10) } : undefined,
+      tournament: challenge && tournament ? {
+        seeds: tournament.seeds,
+        current: tournament.current,
+        done: tournament.done,
+        matches: tournament.matches.map((m) => ({ ...m })),
+      } : undefined,
       multiplier: currentMultiplier(),
       council: phase === "council" && council ? { ...council } : undefined,
       hub: phase === "lobby" ? { ball: ball.translation(), token } : undefined,
@@ -1223,8 +1558,13 @@ export function arena() {
     };
   }
   const dt = 1 / 60;
-  function tick() {
-    if (paused) return;
+  function swapHorizontal(s: Set<string>) {
+    const a = s.has("KeyA"), d = s.has("KeyD"), l = s.has("ArrowLeft"), r = s.has("ArrowRight");
+    s.delete("KeyA"); s.delete("KeyD"); s.delete("ArrowLeft"); s.delete("ArrowRight");
+    if (a) s.add("KeyD"); if (d) s.add("KeyA");
+    if (l) s.add("ArrowRight"); if (r) s.add("ArrowLeft");
+  }
+  function stepFrame() {
     time += dt;
     if (!advance()) {
       for (const p of players) p.taps.clear();
@@ -1562,6 +1902,30 @@ export function arena() {
           );
       }
   }
+  function tick() {
+    if (paused) return;
+    const mirror = phase === "play" && activeTwist?.id === "mirror" && activeTwist.phase === "active";
+    if (mirror) {
+      for (const p of players) {
+        if (p.bot) continue;
+        swapHorizontal(p.keys);
+        swapHorizontal(p.taps);
+      }
+    }
+    try {
+      stepFrame();
+      if (phase === "play" && activeTwist?.id === "turbo" && activeTwist.phase === "active") {
+        turboCounter = (turboCounter + 1) % 5;
+        if (turboCounter === 0) stepFrame();
+      }
+    } finally {
+      if (mirror) {
+        for (const p of players) {
+          if (!p.bot) swapHorizontal(p.keys);
+        }
+      }
+    }
+  }
   const r2 = (n: number) => Math.round(n * 100) / 100;
   function snapshot() {
     const custom = isEvent(game);
@@ -1592,6 +1956,11 @@ export function arena() {
         ready: p.ready,
         bot: p.bot,
         score: silent() ? 0 : p.score,
+        overallRank: silent() ? 0 : 1 + players.filter((q) => q.score > p.score).length,
+        rankDelta: silent() || round <= 1
+          ? 0
+          : (prevRank.get(p.id) ?? 1 + players.filter((q) => q.score > p.score).length) -
+            (1 + players.filter((q) => q.score > p.score).length),
         betBonus:p.betBonus,delta:p.delta, spectator:phase!=="council"&&!fighting(p),
         out: p.out,
         gain: p.gain,
@@ -1639,6 +2008,7 @@ export function arena() {
     start,
     pickGame,
     placeBet,
+    voteDecree,
     chooseTarget,
     lobby,
     status,
