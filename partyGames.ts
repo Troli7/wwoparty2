@@ -18,7 +18,7 @@ export const partyRules = {
   keyboard: ["Klawiatura", "Biegnij po klawiszach i wpisuj kolejne litery swojego słowa. Wygrywa gracz z największą liczbą słów!"],
   captain_says: ["Kapitan Mówi", "Powtórz końcowy sygnał kapitana. Uważaj na zmyłki! Błędna flaga lub brak odpowiedzi zatopi beczkę."],
   blind_maze: ["Niewidomy Labirynt", "Zapamiętaj turkusową ścieżkę i dotrzyj pierwszy do złotej bramy. Pułapka cofa na start. LPM odpycha rywali."],
-  dalgona: ["Dalgona", "Wybierz puszkę, wytnij kształt igłą i wypchnij go z ciastka. Czwarta rysa łamie ciastko!"],
+  dalgona: ["Dalgona", "Wybierz puszkę, wytnij kształt igłą i wypchnij go z ciastka. Trzecia rysa łamie ciastko!"],
   roulette: [
     "Komnata Zapadni",
     "Dwie szanse! 16 zapadni nad lawą! Obserwuj świecące ostrzeżenia i uciekaj na bezpieczne płyty przed otwarciem zapadni. Pchnięcie LPM działa!",
@@ -132,7 +132,7 @@ export const partyTips: Record<PartyGame, string> = {
   keyboard: "Jasna zieleń wskazuje następną literę. Zła litera nie kasuje słowa.",
   captain_says: "Obserwuj obie ręce. Kapitan może zmienić flagę po 0,35 s. Każda fala wymaga nowego naciśnięcia.",
   blind_maze: "Ścieżka błyska dopiero po starcie na 0,5 s! Później szukaj gasnących śladów rywali.",
-  dalgona: "Wybierz jedną z 4 zakrytych puszek. Zwolnij LPM, gdy rośnie czerwone naprężenie! 4. rysa łamie ciastko. Ukończenie Parasola daje +30 pkt premii!",
+  dalgona: "Wybierz jedną z 4 zakrytych puszek. Zwolnij LPM, gdy rośnie czerwone naprężenie! 3. rysa łamie ciastko. Ukończenie Parasola daje +30 pkt premii!",
   roulette: "Otwiera się 8, 10, 12, a potem 14 z 16 płyt. Ostrzeżenie skraca się z 1,7 do 0,85 s. Uciekaj na zielone!",
   boulder: "Tempo głazu szybko rośnie. Skacz nad kłodami i nie daj się przyblokować!",
   pendulum: "Długa wskazówka idzie zgodnie z zegarem, krótka przeciwnie. Po 20 s spadają dwa koła zębate naraz!",
@@ -404,7 +404,7 @@ export function spawnParty(g: PartyGame, s: Driver["sim"], i: number, n: number)
     s.z = tableZ + side * 1.65;
     s.angle = side > 0 ? Math.PI : 0;
     s.origin = -1;
-    s.hp = 4;
+    s.hp = 3;
   } else if (g === "keyboard") {
     s.x = (i - (n - 1) / 2) * 1.6;
     s.z = 3.95;

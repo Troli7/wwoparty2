@@ -2066,8 +2066,8 @@ export function arena() {
         s.progress = Math.max(s.progress, Math.min(101, Math.round(data.progress)));
       }
       if (typeof data.cracks === "number" && Number.isInteger(data.cracks)) {
-        const clampedCracks = Math.max(0, Math.min(4, data.cracks));
-        s.hp = Math.min(s.hp, Math.max(0, 4 - clampedCracks));
+        const clampedCracks = Math.max(0, Math.min(3, data.cracks));
+        s.hp = Math.min(s.hp, Math.max(0, 3 - clampedCracks));
       }
       if (data.broken) {
         s.hp = 0;

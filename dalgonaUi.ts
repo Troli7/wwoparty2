@@ -242,7 +242,7 @@ class Round {
     const length = distance(a,p);
     this.travel += length;
     this.last = p;
-    const tolerance = [18,17,15,14][this.shape];
+    const tolerance = [13,12.5,11.5,11][this.shape];
     // Project each segment midpoint onto the swept needle stroke.
     this.points.forEach((v,i)=>{
       if (this.carved[i]) return;
@@ -264,7 +264,7 @@ class Round {
     if (end === "done") {
       this.points.forEach(p=>this.sprinkle(p,true));
       this.send({progress:101,done:true});
-    } else this.send({progress:this.progress,cracks:4,broken:true});
+    } else this.send({progress:this.progress,cracks:3,broken:true});
   }
   strain(dt: number) {
     if (this.pointer === -1 || this.ready) {
@@ -273,11 +273,11 @@ class Round {
     }
     this.trace();
     const p=this.local();
-    const off = this.points.every(v=>distance(v,p)>[18,17,15,14][this.shape]);
+    const off = this.points.every(v=>distance(v,p)>[10.5,10,9,8.5][this.shape]);
     const speed = this.travel / Math.max(dt,.008);
     this.travel=0;
     if (this.elapsed < this.grace) return;
-    const rate = (off ? 1.65 : -.48) + Math.min(4,Math.max(0,speed-330)/130);
+    const rate = (off ? 2.65 : -.48) + Math.min(4,Math.max(0,speed-330)/130);
     this.stress=Math.max(0,this.stress+dt*rate);
     if (this.stress>.25 && this.elapsed>=this.nextCrunch) {
       this.nextCrunch=this.elapsed+.28; this.sound?.("crunch");
@@ -293,7 +293,7 @@ class Round {
     }),false));
     this.stress=.25; this.grace=this.elapsed+.45;
     this.sound?.("crack");
-    if (this.cracks.length===4) this.finish("broken");
+    if (this.cracks.length>=3) this.finish("broken");
     else this.report();
   }
 
@@ -373,7 +373,7 @@ class Round {
     const rows = [...players].sort((a,b)=>Number(b.id===this.id)-Number(a.id===this.id)).map(p=>{
       const mine=p.id===this.id;
       const done=p.finishTime>0 || (p.sim?.progress??0)>100 || (mine && this.end==="done");
-      const hp=Math.min(p.sim?.hp??4, mine ? 4-this.cracks.length : 4);
+      const hp=Math.min(p.sim?.hp??3, mine ? 3-this.cracks.length : 3);
       const broken=!done && (p.out || hp<=0);
       const pct=done ? 100 : mine ? this.progress : Math.floor(p.sim?.progress??0);
       const picking=this.elapsed<5 && (mine ? this.shape : p.sim?.origin??-1)<0;
@@ -394,7 +394,7 @@ class Round {
       row.style.setProperty("--dot","#"+r.color.toString(16).padStart(6,"0"));
       row.children[0].textContent=r.name+(r.mine ? " · TY" : "");
       row.children[1].textContent=r.label;
-      row.children[2].textContent="◆".repeat(Math.max(0,Math.min(4,r.hp)))+"◇".repeat(Math.max(0,Math.min(4,4-r.hp)));
+      row.children[2].textContent="◆".repeat(Math.max(0,Math.min(3,r.hp)))+"◇".repeat(Math.max(0,Math.min(3,3-r.hp)));
       (row.children[3] as HTMLElement).style.setProperty("--pct",r.pct+"%");
     });
   }
