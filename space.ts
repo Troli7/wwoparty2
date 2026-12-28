@@ -6,9 +6,10 @@ export const rings: Partial<Record<Game, number>> = {
 };
 export const reactor=[10.9,7.65] as const;
 export const boxes: Partial<Record<Game, [number, number]>> = {
-  laser: [6.2, 6.5], meteor: [9.2, 7.5], dodge: [9.4, 7.2], balloon: [9.6, 7.2],
+  laser: [6.2, 6.5], meteor: [9.2, 7.5], dodge: [9.4, 7.2],
 };
 const decks = new Set<Game>(["ice","beach","beacon","pulse","castle","sumo","bumper","seesaw"]);
+const timeShrinkOnly = new Set<Game>(["ice", "bumper", "sumo"]);
 
 export function spaceFor(game: Game, n: number) {
   if (game === "vault") return .95+.017*n;
@@ -29,6 +30,7 @@ export class RoundSpace {
     this.warning = 0;
   }
   advance(game: Game, n: number, dt: number) {
+    if (timeShrinkOnly.has(game)) return;
     const next = spaceFor(game, n);
     if (next < this.target) {
       if (this.factor === this.target) this.warning = 0.85;

@@ -164,7 +164,7 @@ function engrave(ctx: CanvasRenderingContext2D, id: Game) {
     for (let i = 0; i < 24; i++)
       disk(240 + Math.sin(i * 31) * i * 4, 207 - i * 5, 3 + (i % 5), "#fc6c2b");
     triangle(240, 213, 31, -115, "#ff8434");
-  } else if (/rally|traffic|wings|bumper|boulder|climb/.test(id)) {
+  } else if (/rally|traffic|bumper|boulder|climb/.test(id)) {
     triangle(240, 452, 190, 228, "#101426");
     for (let i = 0; i < 6; i++) {
       ctx.fillStyle = "#ffdb8d";

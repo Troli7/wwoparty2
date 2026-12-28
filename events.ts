@@ -49,7 +49,7 @@ export const events = {
   ],
   depot: [
     "Magazyn 13",
-    "Dynamiczna strzelanina zza ramienia! Poruszaj się WSAD, celuj myszą lub Q/E, strzelaj LPM, skacz spacją i rób unik Shiftem. Zbieraj bonusy i wysadzaj beczki!",
+    "Dynamiczna strzelanina zza ramienia w wielkim magazynie! Każdy ma 3 życia. Poruszaj się WSAD, celuj myszą lub Q/E, strzelaj LPM, skacz spacją i rób unik Shiftem.",
   ],
   rally: [
     "Ostatni zakręt",
@@ -58,10 +58,6 @@ export const events = {
   deep: [
     "Głębia",
     "Pilotuj łódź między skałami i minami. Kadłub wytrzyma dwa uderzenia. Liczy się przebyty dystans. Po trzecim zderzeniu odpadasz.",
-  ],
-  wings: [
-    "Bombardowanie",
-    "Strąć rywali nad archipelagiem. Masz cztery życia. Krawędzie mapy przenoszą cię na drugą stronę. Przeżyj, a przy remisie zdobądź więcej trafień.",
   ],
   climb: [
     "Zerwana lina",
@@ -102,12 +98,6 @@ export const guides: Record<EventId, [string, string][]> = {
     ["W / S", "Ster głębokości"],
     ["Spacja", "Dopalacz"],
   ],
-  wings: [
-    ["A / D", "Obrót"],
-    ["W", "Przyspiesz"],
-    ["Spacja", "Ogień"],
-    ["Shift", "Unik"],
-  ],
   climb: [
     ["A / D", "Ruch"],
     ["Spacja", "Skok"],
@@ -130,8 +120,6 @@ export const tips = {
   rally:
     "Samochód sam przyspiesza. Puść spację po zakręcie, aby wykorzystać zgromadzony dopalacz.",
   deep: "Łódź zachowuje rozpęd. Po trafieniu masz chwilę ochrony. Przyspieszaj na prostych.",
-  wings:
-    "Wyprzedzaj cel. Podczas uniku nie możesz strzelać, ale przez moment jesteś odporny na ostrzał.",
   climb:
     "Możesz przenikać przez spód deski. Wyląduj na niej od góry, zanim dogoni cię woda.",
 };
@@ -149,7 +137,6 @@ export const duration = {
   depot: 60,
   rally: 62,
   deep: 55,
-  wings: 60,
   climb: 50,
 };
 export const clamp = (n: number, v: number) => Math.max(-v, Math.min(v, n));
@@ -177,16 +164,18 @@ export function plank(i: number, t: number, seed = 0) {
     w: i === 0 ? 16 : Math.max(2.3, 4.9 - i * 0.085),
   };
 }
-export const flood = (t: number) => -4.5 + t * 1.25 + t * t * 0.025;
+export const flood = (t: number) => -5.0 + t * 0.92 + t * t * 0.016;
 export const crates = [
-  [-5, -4],
-  [0, -5],
-  [5, -3],
-  [-3, 0],
-  [3, 0],
-  [-5, 4],
-  [0, 5],
-  [5, 3],
+  [-8.6, -6.2],
+  [0, -7.2],
+  [8.6, -5.8],
+  [-4.4, -1.8],
+  [4.4, 1.8],
+  [-8.6, 5.8],
+  [0, 7.2],
+  [8.6, 6.2],
+  [-9.5, 0],
+  [9.5, 0],
 ];
 export const cars = Array.from({ length: 15 }, (_, i) => ({
   lane: i % 6,

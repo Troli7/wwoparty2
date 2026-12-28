@@ -14,10 +14,6 @@ export const fppRules = {
     "FPP · Nocny jarmark",
     "Strącaj ruchome lampiony. Turkusowy daje 2 pkt, złoty 5, czerwony z krzyżem odbiera 4. Po sześciu strzałach następuje przeładowanie.",
   ],
-  sanctum: [
-    "FPP · Rabusie świątyni",
-    "Zbieraj fioletowe relikty i odnoś je do złotego ołtarza na środku. Każda dostawa daje kwadrat liczby reliktów. Uniesiesz trzy. Dotknij zrywem rywala, by ukraść jeden.",
-  ],
   ronin: [
     "FPP · Strażnik bramy nocy",
     "Odbijaj pociski tarczą. Wybierz stronę i wciśnij blok tuż przed uderzeniem. Idealna kontra daje 5 pkt, zwykła 2. Seria pięciu odbić daje premię.",
@@ -29,7 +25,6 @@ export const fppTimes = {
   driftshaft: 58,
   sunflight: 55,
   fireflies: 50,
-  sanctum: 65,
   ronin: 52,
 };
 export const fppTips = {
@@ -39,8 +34,6 @@ export const fppTips = {
     "Sterowanie ma bezwładność. Zacznij kontrować przed środkiem obręczy.",
   fireflies:
     "Kliknij, aby przejąć mysz. Możesz też celować klawiaturą. Przytrzymaj strzał, by strzelać seriami.",
-  sanctum:
-    "Kliknij, aby obracać kamerę myszą. Strzałka wskazuje ołtarz. Po kradzieży masz chwilową ochronę.",
   ronin:
     "Trzymaj A lub D dla bocznych ataków. Puść oba, by bronić środka. Blok trwa 0,32 s.",
 };
@@ -59,11 +52,6 @@ export const fppControls: Record<Fpp, [string, string][]> = {
     ["Mysz / WASD", "Celuj"],
     ["LPM", "Strzał"],
   ],
-  sanctum: [
-    ["WASD", "Bieg"],
-    ["Mysz / Q E", "Obrót"],
-    ["Shift", "Zryw"],
-  ],
   ronin: [
     ["A / D", "Lewa / prawa"],
     ["Spacja / LPM", "Blok"],
@@ -73,11 +61,8 @@ const limit = (x: number, max: number) => Math.max(-max, Math.min(max, x));
 const dt = 1 / 60;
 type Pilot = Driver["sim"];
 export function spawnFpp(g: Fpp, s: Pilot, i: number, n: number) {
-  if (g === "sanctum") {
-    s.angle = (i * 2 * Math.PI) / n;
-    s.x = -8 * Math.sin(s.angle);
-    s.z = 8 * Math.cos(s.angle);
-  }
+  void i;
+  void n;
   if (g === "fireflies") s.hp = 6;
   if (g === "sunflight") s.y = 6;
 }
@@ -126,8 +111,6 @@ export function simulateFpp<P extends Driver>(
   field: ReturnType<typeof board>,
   fx: (pos: Pilot, c: number) => void,
 ): P[] {
-  if (game === "sanctum" && !field.tiles.length)
-    field.tiles = Array(10).fill(0);
   for (const p of players) {
     const s = p.sim,
       key = (a: string, b: string) => Number(p.keys.has(a) || p.keys.has(b));

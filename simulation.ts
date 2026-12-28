@@ -79,28 +79,22 @@ export function pilot(game: EventId, i: number, n: number, team = 0, sideSize = 
   if (game === "climb") s.x = (i - (n - 1) / 2) * 1.15;
   if (game === "depot") {
     const spots = [
-      [-8.8, 0],
-      [8.8, 0],
-      [-8.8, -6.4],
-      [8.8, 6.4],
-      [-8.8, 6.4],
-      [8.8, -6.4],
-      [0, 7.6],
-      [0, -7.6],
-      [-5.4, 7.6],
-      [5.4, -7.6],
+      [-12.2, 0],
+      [12.2, 0],
+      [-12.2, -9.0],
+      [12.2, 9.0],
+      [-12.2, 9.0],
+      [12.2, -9.0],
+      [0, 9.8],
+      [0, -9.8],
+      [-6.5, 9.5],
+      [6.5, -9.5],
     ];
     const [dx, dz] = spots[i % spots.length];
     s.x = dx;
     s.z = dz;
     s.angle = Math.atan2(-dx, -dz);
-    s.hp = 6;
-  }
-  if (game === "wings") {
-    s.x = 9.6 * Math.sin(a);
-    s.z = 7.55 * Math.cos(a);
-    s.angle = a + Math.PI;
-    s.hp = 4;
+    s.hp = 3;
   }
   if (isFest(game)) spawnFest(game, s, i, n);
   if (isChaos(game)) spawnChaos(game, s, i, n);
@@ -151,7 +145,7 @@ export function simulate<P extends Driver>(
   if (isGrand(game)) return simulateGrand(game, players, shots, t, seed, field, fx);
   if (isParty(game)) return simulateParty(game, players, shots, t, seed, field, fx);
   if (isPartyTeam(game)) return simulatePartyTeam(game, players, shots, t, seed, field, fx);
-  const air = game === "wings";
+  const air = false;
   for (const p of players) {
     const s = p.sim;
     if (p.finishTime) continue;
@@ -362,18 +356,16 @@ export function simulate<P extends Driver>(
       s.y += s.vy * dt;
       s.fall = true;
       if (h) s.angle = h > 0 ? 1.57 : -1.57;
-      if (s.vy <= 0)
-        for (
-          let j = Math.max(0, Math.floor(prev / 1.65));
-          j >= Math.max(0, Math.floor(prev / 1.65) - 1);
-          j--
-        ) {
+      if (s.vy <= 0) {
+        const hi = Math.max(0, Math.ceil(prev / 1.65));
+        const lo = Math.max(0, Math.floor((s.y - 0.68) / 1.65));
+        for (let j = hi; j >= lo; j--) {
           const b = plank(j, t, seed);
           if (
             b.y > flood(t) &&
-            prev >= b.y - 0.001 &&
-            s.y - 0.68 <= b.y &&
-            Math.abs(s.x - b.x) <= b.w / 2 + 0.14
+            prev >= b.y - 0.16 &&
+            s.y - 0.68 <= b.y + 0.06 &&
+            Math.abs(s.x - b.x) <= b.w / 2 + 0.34
           ) {
             s.y = b.y + 0.68;
             if (s.progress !== j)
@@ -385,6 +377,7 @@ export function simulate<P extends Driver>(
             break;
           }
         }
+      }
       if (s.y < flood(t) + 0.38) {
         s.hp = 0;
         fx({ ...s }, 0x33ffee);
@@ -470,14 +463,14 @@ export function simulate<P extends Driver>(
       }
       if (shift && s.clock <= 0) {
         s.clock = 1.65;
-        s.charge = 0.16;
-        s.guard = Math.max(s.guard, 0.18);
+        s.charge = 0.23;
+        s.guard = Math.max(s.guard, 0.24);
         const mx = fwd * Math.sin(s.angle) - strafe * Math.cos(s.angle);
         const mz = fwd * Math.cos(s.angle) + strafe * Math.sin(s.angle);
         const len = Math.hypot(mx, mz);
-        s.vx = len > 0.05 ? (mx / len) * 10.8 : Math.sin(s.angle) * 10.8;
+        s.vx = len > 0.05 ? (mx / len) * 11.4 : Math.sin(s.angle) * 11.4;
         s.vy = s.vy;
-        s.origin = len > 0.05 ? (mz / len) * 10.8 : Math.cos(s.angle) * 10.8;
+        s.origin = len > 0.05 ? (mz / len) * 11.4 : Math.cos(s.angle) * 11.4;
       }
       s.clock -= dt;
       s.charge -= dt;
@@ -492,7 +485,7 @@ export function simulate<P extends Driver>(
       let vx = 0,
         vz = 0;
       if (s.charge > 0) {
-        const taper = 0.55 + 0.45 * (s.charge / 0.16);
+        const taper = 0.55 + 0.45 * (s.charge / 0.23);
         vx = s.vx * taper;
         vz = s.origin * taper;
       } else {
@@ -502,13 +495,13 @@ export function simulate<P extends Driver>(
         vx = (mx / len) * 6.4;
         vz = (mz / len) * 6.4;
       }
-      const nx = clamp(s.x + vx * dt, 10.4),
-        nz = clamp(s.z + vz * dt, 8.4);
+      const nx = clamp(s.x + vx * dt, 14.4),
+        nz = clamp(s.z + vz * dt, 11.4);
       if (!blocked(crates, nx, s.z, 1.35)) s.x = nx;
       if (!blocked(crates, s.x, nz, 1.35)) s.z = nz;
       // Powerup pickup at center/sides (rotates every 10s)
       const pSlot = Math.floor(t / 10) % 3;
-      const px = (pSlot - 1) * 6.8,
+      const px = (pSlot - 1) * 9.2,
         pz = 0;
       if (t % 10 > 1.5 && Math.hypot(s.x - px, s.z - pz) < 1.15 && s.progress <= 0) {
         s.progress = 6.5;
@@ -522,12 +515,12 @@ export function simulate<P extends Driver>(
             owner: p.id,
             x: s.x + Math.sin(a) * 0.55,
             z: s.z + Math.cos(a) * 0.55,
-            dx: Math.sin(a) * 24,
-            dz: Math.cos(a) * 24,
-            ttl: 1.35,
+            dx: Math.sin(a) * 20,
+            dz: Math.cos(a) * 20,
+            ttl: 1.55,
           });
         }
-        s.delay = s.progress > 0 ? 0.2 : 0.25;
+        s.delay = s.progress > 0 ? 0.32 : 0.42;
       }
     }
     p.face = s.angle;
@@ -587,8 +580,8 @@ export function simulate<P extends Driver>(
       if (
         b.ttl <= 0 ||
         (!air &&
-          (Math.abs(b.x) > 11 ||
-            Math.abs(b.z) > 9 ||
+          (Math.abs(b.x) > 15 ||
+            Math.abs(b.z) > 12 ||
             blocked(crates, b.x, b.z, 1.07)))
       ) {
         shots.splice(i, 1);
@@ -604,13 +597,13 @@ export function simulate<P extends Driver>(
       if (!target) continue;
       const owner = players.find((p) => p.id === b.owner);
       if (owner) owner.sim.points++;
-      target.sim.guard = air ? 1.85 : 1;
-      if (air) target.sim.hp--;
-      else target.stun = 0.19;
+      target.sim.guard = 1.4;
+      target.sim.hp--;
+      target.stun = 0.19;
       fx({ ...target.sim }, 0xff8844);
       shots.splice(i, 1);
     }
-    for (const p of players) p.metric = -p.sim.points;
+    for (const p of players) p.metric = -p.sim.hp * 100 - p.sim.points;
   }
   return players.filter((p) => p.sim.hp <= 0);
 }

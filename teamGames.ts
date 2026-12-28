@@ -17,7 +17,7 @@ export const teamRules = {
   ],
   soccer: [
     "Mecz Chaosu",
-    "Drużynowy mecz na stadionie! Kop piłkę (LPM / Spacja), rób wślizgi (Shift) i wbij więcej goli niż rywale.",
+    "Drużynowy mecz na stadionie! Kop piłkę (LPM / Spacja), prowadź ją w biegu i przyspieszaj (Shift) i wbij więcej goli niż rywale.",
   ],
   koth: [
     "Twierdza Wzgórza",
@@ -37,7 +37,7 @@ export const teamRules = {
   ],
   boss_tag: [
     "Plaga Cienia (1 vs Reszta)",
-    "Jeden Cień poluje na ocalałych w mrocznym labiryncie! Złapani dołączają do Cieni. Przetrwaj do końca czasu lub zaraź wszystkich!",
+    "Jeden Cień poluje na ocalałych w mrocznym labiryncie! LPM daje ocalałym sprint. Złapani zastygają na chwilę, potem polują jako Cienie. Przetrwaj do końca czasu lub zaraź wszystkich!",
   ],
   team_paint: [
     "Starcie Farbiarzy",
@@ -81,7 +81,7 @@ export const teamControls: Record<TeamGame, [string, string][]> = {
   soccer: [
     ["WASD", "Bieg"],
     ["LPM / Spacja", "Mocny strzał"],
-    ["Shift", "Wślizg"],
+    ["Shift", "Zryw"],
   ],
   koth: [
     ["WASD", "Bieg"],
@@ -108,6 +108,7 @@ export const teamControls: Record<TeamGame, [string, string][]> = {
   ],
   boss_tag: [
     ["WASD", "Bieg"],
+    ["LPM", "Sprint ocalałego"],
     ["Shift", "Zryw"],
   ],
   team_paint: [
@@ -131,8 +132,8 @@ export const teamTips: Record<TeamGame, string> = {
   koth: "Krąg zmienia kolor na barwę dominującej drużyny i przenosi się co 12 sekund.",
   payload: "Czerwoni pchają wóz w prawo (+X), Niebiescy w lewo (-X). Jeśli stoją obie drużyny, wóz stoi!",
   boss_titan: "Q oznacza najdalszego łowcę. Po 0,9 s ziemia wybucha nawet pod skaczącym graczem. Łowcy odnawiają trzy strzały po zmianie pozycji o 2,6 m.",
-  boss_sniper: "Uciekinierzy mają 2 życia i mogą kryć się za kamiennymi murami. Wystarczy jedna ucieczka. Snajper szybciej przeładowuje przy większej grupie.",
-  boss_tag: "Cień (niebieski) jest nieco szybszy. Ocalali (czerwoni) wygrywają, jeśli choć jeden przetrwa do końca!",
+  boss_sniper: "Mur chroni od strony startu przez 0,75 s. Wyjdź zza osłony, by ją odnowić. Jedna ucieczka kończy rundę. Snajper zdobywa punkt za każdą eliminację.",
+  boss_tag: "LPM co 5 s daje sprint i krótką ochronę. Po zarażeniu Cień przez sekundę nie może łapać kolejnej osoby.",
   team_paint: "Kliknij ekran, by płynnie celować myszą. Każdy pocisk rozpryskuje farbę na sąsiednie płytki!",
   team_bomb: "Uważaj na wybuchy — zniszczone płyty znikają i można wpaść w przepaść! Przeskakuj dziury Spacją.",
 };
@@ -180,6 +181,13 @@ export const sniperWalls = [
   [2.6, 8.2],
 ];
 
+export const sniperZone = { radius: 1.68, halfWidth: 1.35, depth: .64, cover: .65, shelter: .75, exit: -12.5 };
+export function inShelter(x: number, z: number) {
+  return sniperWalls.some(([wx, wz]) => Math.abs(x - wx) < sniperZone.halfWidth &&
+    z - wz >= sniperZone.depth && z - wz < sniperZone.depth + sniperZone.cover);
+}
+export const escapeSprint = { duration: .85, protection: .28, cooldown: 5 };
+
 export const tagWalls = [
   [-5.2, -3.8],
   [5.2, -3.8],
@@ -189,6 +197,52 @@ export const tagWalls = [
   [-8.6, 0],
   [8.6, 0],
 ];
+
+export const pitch = { end: 11.1, side: 7.3, goal: 2.65, post: 0.13, radius: 0.52 };
+
+type Planar = { x: number; z: number };
+export function advanceBall(ball: Planar, vel: Planar) {
+  const { end, side, goal, post, radius } = pitch;
+  // Substeps keep fast shots on the correct side of the round posts.
+  for (let step = 0; step < 3; step++) {
+    ball.x += vel.x * dt / 3;
+    ball.z += vel.z * dt / 3;
+    const sx = Math.sign(ball.x), sz = Math.sign(ball.z);
+    const x = Math.abs(ball.x), z = Math.abs(ball.z);
+    const dx = x - end, dz = z - goal;
+    const distance = Math.hypot(dx, dz);
+    if (distance < radius + post) {
+      const nx = distance ? sx * dx / distance : -sx;
+      const nz = distance ? sz * dz / distance : 0;
+      const approach = Math.min(0, vel.x * nx + vel.z * nz);
+      ball.x += nx * (radius + post - distance);
+      ball.z += nz * (radius + post - distance);
+      vel.x -= 1.84 * approach * nx;
+      vel.z -= 1.84 * approach * nz;
+    }
+    if (Math.abs(ball.z) >= side - radius) {
+      ball.z = sz * (side - radius);
+      vel.z = -sz * Math.max(2.4, Math.abs(vel.z) * .83);
+    }
+    if (Math.abs(ball.x) >= end - radius && Math.abs(ball.z) >= goal) {
+      ball.x = sx * (end - radius);
+      vel.x = -sx * Math.max(2.4, Math.abs(vel.x) * .83);
+    }
+    if (Math.abs(ball.x) >= end && Math.abs(ball.z) < goal) return sx;
+  }
+  vel.x *= .985;
+  vel.z *= .985;
+  return 0;
+}
+
+// Horizontal impulses use separate slots so a jump keeps its vertical velocity.
+function moveWithImpulse(s: Driver["sim"], dx: number, dz: number, xMax: number, zMax: number) {
+  const vx = s.levels[1] ?? 0, vz = s.levels[2] ?? 0;
+  s.x = clamp(s.x + (dx + vx) * dt, xMax);
+  s.z = clamp(s.z + (dz + vz) * dt, zMax);
+  s.levels[1] = Math.abs(s.x) >= xMax || Math.abs(vx) < .02 ? 0 : vx * .92;
+  s.levels[2] = Math.abs(s.z) >= zMax || Math.abs(vz) < .02 ? 0 : vz * .92;
+}
 
 export function kothZone(seed: number, t: number) {
   const phase = Math.floor(t / 12);
@@ -278,6 +332,7 @@ export function spawnTeam(
     s.z = row * 2.0;
     s.angle = side < 0 ? Math.PI / 2 : -Math.PI / 2;
     if (g === "team_bomb") s.hp = 2;
+    if (g === "soccer") s.guard = 0;
   } else if (g === "koth") {
     s.x = side * 8.0;
     s.z = row * 2.1;
@@ -429,7 +484,7 @@ export function simulateTeam<P extends Driver>(
 
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.4;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = (p.stun > 0 ? 1.4 : s.delay > 0 ? 10.4 : carrying ? 5.65 : 6.45) * teamPace(p.team, red, blue);
@@ -450,7 +505,7 @@ export function simulateTeam<P extends Driver>(
         s.points += 3;
         fx({ x: myBase.x, y: 1.6, z: myBase.z }, 0x33ffee);
       }
-      if ((hit || s.delay > 0) && p.stun <= 0) {
+      if (hit && p.stun <= 0) {
         for (const q of players) {
           if (q.team === p.team || q.sim.guard > 0) continue;
           if (Math.hypot(q.sim.x - s.x, q.sim.z - s.z) < 1.8) {
@@ -478,8 +533,18 @@ export function simulateTeam<P extends Driver>(
       b.tiles[2]--;
       return [];
     }
+    const distance = (p: P) => Math.hypot(ball.x - p.sim.x, ball.z - p.sim.z);
+    const keeper = (p: P) => p.sim.slot === 0 && (p.team === 1 ? red : blue) >= 3;
+    const chasers: (P | undefined)[] = [];
     for (const p of players) {
-      const s = p.sim;
+      if (keeper(p)) continue;
+      const other = chasers[p.team];
+      if (!other || distance(p) < distance(other)) chasers[p.team] = p;
+    }
+    let touch: P | undefined, kicking = false, closest = Infinity;
+    let mx = 0, mz = 0;
+    for (const p of players) {
+      const s = p.sim, dir = p.team === 1 ? 1 : -1;
       s.delay -= dt;
       s.guard -= dt;
       p.cool -= dt;
@@ -487,77 +552,73 @@ export function simulateTeam<P extends Driver>(
       let v = held(p, "KeyW", "ArrowUp") - held(p, "KeyS", "ArrowDown");
       let kick = p.taps.has("KeyF") || p.taps.has("Space");
       let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
-
       if (p.bot) {
-        const goalX = p.team === 1 ? 11 : -11;
-        const dir = Math.sign(goalX);
-        const attack = ball.x * dir;
-        const behindX = ball.x - dir * 0.85;
-        // A keeper covers the line. Outfield players approach from different angles.
-        const keeper = s.slot === 0 && (p.team === 1 ? red : blue) >= 3 && attack > -6;
-        h = (keeper ? -dir * 8.6 : behindX) - s.x;
-        const offset = Math.sin(t * 1.4 + p.id * 2.4) * 0.8;
-        v = s.z - (keeper ? clamp(ball.z, 2.25) : ball.z + offset);
-        kick = Math.hypot(ball.x - s.x, ball.z - s.z) < 1.55 && s.guard <= 0;
-        dash = Math.hypot(ball.x - s.x, ball.z - s.z) > 4.2 && Math.random() < 0.02;
+        const chase = chasers[p.team] === p;
+        const lane = s.slot % 2 ? -1 : 1;
+        const targetX = keeper(p) ? -dir * 9.1 : chase
+          ? ball.x + vel.x * .12 - dir * .8 : ball.x * .55 + dir * (s.slot > 2 ? -3 : 3);
+        const targetZ = keeper(p) ? clamp(ball.z + vel.z * .18, 2.15)
+          : chase ? ball.z + vel.z * .12 : lane * 3.2 + ball.z * .32;
+        h = targetX - s.x;
+        v = s.z - targetZ;
+        kick = (ball.x - s.x) * dir > -.25 || keeper(p) || Math.abs(ball.x) > 9.4;
+        dash = chase && distance(p) > 4 && Math.random() < .025;
       }
-
       if (dash && p.cool <= 0) {
         p.cool = 1.25;
-        s.delay = 0.13;
+        s.delay = .17;
       }
-      const len = Math.max(1, Math.hypot(h, v));
-      const spd = (s.delay > 0 ? 10.6 : 6.7) * teamPace(p.team, red, blue);
-      s.x = clamp(s.x + (h / len) * spd * dt, 10.6);
-      s.z = clamp(s.z - (v / len) * spd * dt, 7.0);
+      const speed = (s.delay > 0 ? 10.6 : 6.7) * teamPace(p.team, red, blue) / Math.max(1, Math.hypot(h, v));
+      s.x = clamp(s.x + h * speed * dt, 10.6);
+      s.z = clamp(s.z - v * speed * dt, 7);
       if (h || v) s.angle = Math.atan2(h, -v);
-
-      const dx = ball.x - s.x,
-        dz = ball.z - s.z,
-        d = Math.hypot(dx, dz);
-      if (d < 1.22 && d > 0.01) {
-        const power = kick && s.guard <= 0 ? 17.5 : s.delay > 0 ? 12.5 : 8.2;
-        if (kick && s.guard <= 0) {
-          s.guard = 0.35;
-          fx({ x: ball.x, y: 0.7, z: ball.z }, 0x33ffee);
-        }
-        if (p.bot && kick) {
-          const aim = Math.atan2(Math.sin(t * 2 + p.id) * 2 - ball.z, (p.team === 1 ? 11 : -11) - ball.x);
-          vel.x = Math.cos(aim) * power;
-          vel.z = Math.sin(aim) * power;
-        } else {
-          vel.x = (dx / d) * power;
-          vel.z = (dz / d) * power;
-        }
-      }
       p.face = s.angle;
+      const d = distance(p);
+      kick = kick && s.guard <= 0;
+      if (d > (kick ? 1.65 : 1.24) || (!kick && (kicking || Math.hypot(vel.x, vel.z) > 11))) continue;
+      if ((kick && !kicking) || d < closest) {
+        touch = p;
+        closest = d;
+        kicking = kick;
+        mx = h * speed;
+        mz = -v * speed;
+      }
     }
-
-    ball.x += vel.x * dt;
-    ball.z += vel.z * dt;
-    vel.x *= 0.978;
-    vel.z *= 0.978;
-    if (Math.abs(ball.z) > 6.9) {
-      ball.z = clamp(ball.z, 6.9);
-      vel.z *= -0.82;
-    }
-    if (Math.abs(ball.x) > 10.7) {
-      if (Math.abs(ball.z) < 2.65) {
-        if (ball.x > 0) b.tiles[0]++;
-        else b.tiles[1]++;
-        fx({ x: ball.x, y: 1.2, z: ball.z }, 0xffdc42);
-        ball.x = 0;
-        ball.z = 0;
-        vel.x = 0;
-        vel.z = 0;
-        b.tiles[2] = 75; // 1.25s kickoff reset
-        for (const p of players) {
-          p.sim.x = (p.team === 1 ? -1 : 1) * 6.5;
-          p.sim.z = rowOffset(p.sim.slot, p.team === 1 ? red : blue) * 1.9;
+    if (touch) {
+      const s = touch.sim;
+      let ax = Math.sin(s.angle), az = Math.cos(s.angle);
+      if (kicking) {
+        if (touch.bot) {
+          const aim = Math.atan2((touch.team === 1 ? pitch.end : -pitch.end) - ball.x,
+            Math.sin(t * 2 + touch.id) * 1.65 - ball.z);
+          ax = Math.sin(aim);
+          az = Math.cos(aim);
+        } else if (!mx && !mz && closest > .05) {
+          ax = (ball.x - s.x) / closest;
+          az = (ball.z - s.z) / closest;
         }
+        vel.x = ax * 23;
+        vel.z = az * 23;
+        s.guard = .36;
+        fx({ x: ball.x, y: .7, z: ball.z }, 0x33ffee);
       } else {
-        ball.x = clamp(ball.x, 10.7);
-        vel.x *= -0.82;
+        // Follow a point just in front of the dribbler without snapping position.
+        vel.x += (mx + clamp((s.x + ax * .96 - ball.x) * 9, 6) - vel.x) * .28;
+        vel.z += (mz + clamp((s.z + az * .96 - ball.z) * 9, 6) - vel.z) * .28;
+      }
+    }
+    const goal = advanceBall(ball, vel);
+    if (goal) {
+      b.tiles[goal > 0 ? 0 : 1]++;
+      fx({ x: ball.x, y: 1.2, z: ball.z }, 0xffdc42);
+      ball.x = ball.z = vel.x = vel.z = 0;
+      b.tiles[2] = 65;
+      for (const p of players) {
+        const s = p.sim, side = p.team === 1 ? -1 : 1;
+        s.x = side * 6.8;
+        s.z = rowOffset(s.slot, p.team === 1 ? red : blue) * 2;
+        p.face = s.angle = -side * Math.PI / 2;
+        p.cool = s.delay = s.guard = 0;
       }
     }
     for (const p of players) p.metric = -b.tiles[p.team - 1] * 100;
@@ -588,7 +649,7 @@ export function simulateTeam<P extends Driver>(
       }
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.3;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       if (jump && s.y <= 0.7) s.vy = 8.4;
       s.vy -= 22 * dt;
@@ -597,21 +658,21 @@ export function simulateTeam<P extends Driver>(
 
       const len = Math.max(1, Math.hypot(h, v));
       const spd = (p.stun > 0 ? 1.2 : s.delay > 0 ? 10.4 : 6.3) * teamPace(p.team, red, blue);
-      s.x = clamp(s.x + (h / len) * spd * dt, 10.0);
-      s.z = clamp(s.z - (v / len) * spd * dt, 7.2);
+      moveWithImpulse(s, h / len * spd, -v / len * spd, 10.0, 7.2);
       if (h || v) s.angle = Math.atan2(h, -v);
 
-      if ((hit || s.delay > 0) && s.guard <= 0 && p.stun <= 0) {
+      if (hit && s.guard <= 0 && p.stun <= 0) {
         s.guard = players.length === 9 && (p.team === 1 ? red : blue) === 4 ? 0.36 : 0.48;
         for (const q of players) {
           if (q.team === p.team) continue;
           const dx = q.sim.x - s.x,
             dz = q.sim.z - s.z,
             d = Math.hypot(dx, dz);
-          if (d < 1.95 && d > 0.01) {
-            q.sim.x = clamp(q.sim.x + (dx / d) * 2.1, 10.0);
-            q.sim.z = clamp(q.sim.z + (dz / d) * 2.1, 7.2);
-            q.stun = 0.35;
+          if (d < 1.95) {
+            q.sim.levels[1] = 23 * (d ? dx / d : Math.sin(s.angle));
+            q.sim.levels[2] = 23 * (d ? dz / d : Math.cos(s.angle));
+            q.sim.delay = 0;
+            q.stun = 0.42;
             fx({ x: q.sim.x, y: 1.0, z: q.sim.z }, 0xffc900);
           }
         }
@@ -659,31 +720,31 @@ export function simulateTeam<P extends Driver>(
 
       if (p.bot) {
         h = cartX - s.x + (p.team === 1 ? -0.9 : 0.9);
-        v = -s.z + Math.sin(t + p.id) * 1.2;
+        v = s.z + Math.sin(t + p.id) * 1.2;
         hit = Math.random() < 0.05;
         dash = Math.random() < 0.02;
       }
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.3;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = p.stun > 0 ? 1.4 : s.delay > 0 ? 10.4 : 6.4;
-      s.x = clamp(s.x + (h / len) * spd * dt, 10.6);
-      s.z = clamp(s.z - (v / len) * spd * dt, 6.6);
+      moveWithImpulse(s, h / len * spd, -v / len * spd, 10.6, 6.6);
       if (h || v) s.angle = Math.atan2(h, -v);
 
-      if ((hit || s.delay > 0) && s.guard <= 0 && p.stun <= 0) {
+      if (hit && s.guard <= 0 && p.stun <= 0) {
         s.guard = 0.48;
         for (const q of players) {
           if (q.team === p.team) continue;
           const dx = q.sim.x - s.x,
             dz = q.sim.z - s.z,
             d = Math.hypot(dx, dz);
-          if (d < 1.95 && d > 0.01) {
-            q.sim.x = clamp(q.sim.x + (dx / d) * 2.1, 10.6);
-            q.sim.z = clamp(q.sim.z + (dz / d) * 2.1, 6.6);
-            q.stun = 0.35;
+          if (d < 1.95) {
+            q.sim.levels[1] = 23 * (d ? dx / d : Math.sin(s.angle));
+            q.sim.levels[2] = 23 * (d ? dz / d : Math.cos(s.angle));
+            q.sim.delay = 0;
+            q.stun = 0.42;
             fx({ x: q.sim.x, y: 1.0, z: q.sim.z }, 0xffc900);
           }
         }
@@ -774,7 +835,7 @@ export function simulateTeam<P extends Driver>(
         }
         if (dash && p.cool <= 0) {
           p.cool = 2.05;
-          s.delay = 0.26;
+          s.delay = 0.30;
         }
         const len = Math.max(1, Math.hypot(h, v));
         const spd = s.delay > 0 ? 15 : 6.42+.1*hunters.length+(s.hp<maxHp*.4?.72:0);
@@ -818,7 +879,7 @@ export function simulateTeam<P extends Driver>(
         }
         if (dash && p.cool <= 0) {
           p.cool = 1.4;
-          s.charge = 0.14;
+          s.charge = 0.18;
         }
         s.charge -= dt;
         if (space && s.y <= 0.7) s.vy = 8.8;
@@ -891,7 +952,9 @@ export function simulateTeam<P extends Driver>(
       let fire = sniper.taps.has("Space") || sniper.taps.has("KeyF");
 
       if (sniper.bot && runners.length) {
-        const target = runners.find((r) => !r.finishTime && r.sim.hp > 0) ?? runners[0];
+        const target = runners.filter(r => !r.finishTime && r.sim.hp > 0 && r.sim.guard <= 0 &&
+          !(inShelter(r.sim.x, r.sim.z) && r.sim.clock < sniperZone.shelter))
+          .sort((a, b) => a.sim.z - b.sim.z || a.sim.hp - b.sim.hp)[0];
         if (target) {
           h = clamp((target.sim.x - s.x) * 0.85, 1);
           v = clamp(-(target.sim.z - s.z) * 0.85, 1);
@@ -901,25 +964,25 @@ export function simulateTeam<P extends Driver>(
             s.delay <= 0;
         }
       }
-      s.x = clamp(s.x + h * 11.2 * dt, 9.5);
-      s.z = clamp(s.z - v * 11.2 * dt, 13.5);
-      b.tiles[2] = Math.round(s.x * 100);
-      b.tiles[3] = Math.round(s.z * 100);
+      s.x = clamp(s.x + h * 15.8 * dt, 9.5);
+      s.z = clamp(s.z - v * 15.8 * dt, 13.8);
+      b.tiles[2] = s.x * 100;
+      b.tiles[3] = s.z * 100;
 
       if (t > 1.0 && fire && s.delay <= 0) {
-        s.delay = Math.max(.42,1.14-.09*runners.length);
+        s.delay = Math.max(.31, .82 - .067 * runners.length);
         fx({ x: s.x, y: 0.7, z: s.z }, 0xff3311);
         for (const r of runners) {
           if (r.finishTime || r.sim.hp <= 0 || r.sim.guard > 0) continue;
-          const behindWall = sniperWalls.some(
-            ([wx, wz]) => Math.abs(r.sim.x - wx) < 1.85 && Math.abs(r.sim.z - wz) < 1.15,
-          );
-          if (!behindWall && Math.hypot(r.sim.x - s.x, r.sim.z - s.z) < 1.45) {
+          const behindWall = inShelter(r.sim.x, r.sim.z) && r.sim.clock < sniperZone.shelter;
+          if (!behindWall && Math.hypot(r.sim.x - s.x, r.sim.z - s.z) < sniperZone.radius) {
             r.sim.hp--;
-            r.sim.guard = 1.15;
+            r.sim.guard = .78;
             if (r.sim.hp <= 0) {
               b.tiles[1]++;
               s.points++;
+              // Later eliminations rank higher, including a stable order for multi-kills.
+              r.metric = 200 - t + r.sim.z * .0001 - b.tiles[1] * .000001;
             }
             fx({ x: r.sim.x, y: 1.0, z: r.sim.z }, 0xff4400);
           }
@@ -939,24 +1002,28 @@ export function simulateTeam<P extends Driver>(
 
       if (r.bot) {
         v = 1;
-        h = Math.sin(t * 1.9 + r.id * 3) * 0.85;
+        const obstacle = sniperWalls.find(([x,z]) => s.z > z && s.z - z < 2.4 && Math.abs(x - s.x) < 1.6);
+        h = obstacle ? (s.x >= obstacle[0] ? 1 : -1) : Math.sin(t * 1.9 + r.id * 3) * .65;
         dash = Math.random() < 0.02;
       }
       if (dash && r.cool <= 0) {
         r.cool = 1.5;
-        s.delay = 0.14;
+        s.delay = 0.18;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = s.delay > 0 ? 7.8 : 3.9;
       const nx = clamp(s.x + (h / len) * spd * dt, 9.2);
       const nz = clamp(s.z - (v / len) * spd * dt, 13.8);
       const hitW = (x: number, z: number) =>
-        sniperWalls.some(([wx, wz]) => Math.abs(x - wx) < 1.7 && Math.abs(z - wz) < 0.78);
+        sniperWalls.some(([wx, wz]) => Math.abs(x - wx) < sniperZone.halfWidth && Math.abs(z - wz) < sniperZone.depth);
       if (!hitW(nx, s.z)) s.x = nx;
       if (!hitW(s.x, nz)) s.z = nz;
       if (h || v) s.angle = Math.atan2(h, -v);
       r.face = s.angle;
-      if (s.z <= -12.5) {
+      s.clock = inShelter(s.x, s.z) ? Math.min(sniperZone.shelter, s.clock + dt) : Math.max(0, s.clock - dt * .5);
+      r.metric = s.z;
+      if (s.z <= sniperZone.exit) {
+        r.metric = -200 + t;
         r.finishTime = t;
         b.tiles[0]++;
         r.sim.points += 3;
@@ -965,10 +1032,7 @@ export function simulateTeam<P extends Driver>(
     }
 
     const activeRunners = runners.filter((r) => !r.finishTime && r.sim.hp > 0);
-    for (const p of players) {
-      if (p.team === 2) p.metric = b.tiles[0] > 0 ? 100 : -100;
-      else p.metric = b.tiles[0] > 0 ? -100 : 100;
-    }
+    if (sniper) sniper.metric = (b.tiles[0] ? 100 : -100) - sniper.sim.points * 12;
     if (b.tiles[0]>0 || activeRunners.length === 0) {
       const loser = b.tiles[0] > 0 ? 2 : 1;
       for (const p of players) if (p.team === loser) p.sim.hp = 0;
@@ -982,7 +1046,10 @@ export function simulateTeam<P extends Driver>(
       s.delay -= dt;
       p.cool -= dt;
       s.guard-=dt;
-      if (p.team === 1) s.points += dt; // survival time!
+      s.clock -= dt;
+      s.charge -= dt;
+      if (p.team === 1) s.points += dt;
+      else if (s.charge > 0) continue; // incubation
       let h = held(p, "KeyD", "ArrowRight") - held(p, "KeyA", "ArrowLeft");
       let v = held(p, "KeyW", "ArrowUp") - held(p, "KeyS", "ArrowDown");
       let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
@@ -1016,13 +1083,21 @@ export function simulateTeam<P extends Driver>(
         dash = Math.random() < 0.02;
       }
 
+      const escape = p.bot ? players.some(q => q.team === 2 && q.sim.guard <= 0 &&
+        Math.hypot(s.x - q.sim.x, s.z - q.sim.z) < 2.4) : p.taps.has("KeyF");
+      if (p.team === 1 && escape && s.clock <= 0) {
+        s.clock = escapeSprint.cooldown;
+        s.charge = escapeSprint.duration;
+        s.guard = escapeSprint.protection;
+        fx({x:s.x,y:.6,z:s.z}, 0x45ffcf);
+      }
       if (dash && p.cool <= 0) {
         p.cool = 1.45;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       const len = Math.max(1, Math.hypot(h, v));
-      const base = p.team === 2 ? 6.45 : 6.0;
-      const spd = s.delay > 0 ? 10.4 : base;
+      const base = p.team === 2 ? 6.22 : 6.0;
+      const spd = s.delay > 0 ? 10.4 : s.charge > 0 ? 9.2 : base;
       const nx = clamp(s.x + (h / len) * spd * dt, 10.6);
       const nz = clamp(s.z - (v / len) * spd * dt, 7.2);
       const hitW = (x: number, z: number) =>
@@ -1039,11 +1114,13 @@ export function simulateTeam<P extends Driver>(
       for (const stalker of players) {
         if (stalker.team !== 2 || stalker.sim.guard>0) continue;
         for (const surv of players) {
-          if (surv.team !== 1) continue;
+          if (surv.team !== 1 || surv.sim.guard > 0) continue;
           if (Math.hypot(stalker.sim.x - surv.sim.x, stalker.sim.z - surv.sim.z) < 1.15) {
             surv.team = 2;
-            surv.sim.guard=1.3;
-            stalker.sim.guard=.6;
+            surv.sim.guard = 1.65;
+            surv.sim.charge = 1.3;
+            surv.sim.delay = 0;
+            stalker.sim.guard = 1.05;
             if(stalker.sim.levels[0]===2)stalker.sim.points += 5;
 
             fx({ x: surv.sim.x, y: 1.2, z: surv.sim.z }, 0xff2244);
@@ -1107,7 +1184,7 @@ export function simulateTeam<P extends Driver>(
 
       if (dash && s.clock <= 0) {
         s.clock = 1.5;
-        s.charge = 0.14;
+        s.charge = 0.18;
       }
       const dx = Math.sin(s.angle),
         dz = Math.cos(s.angle);
@@ -1228,7 +1305,7 @@ export function simulateTeam<P extends Driver>(
 
     if (dash && p.cool <= 0) {
       p.cool = 1.4;
-      s.delay = 0.13;
+      s.delay = 0.17;
     }
     if (jump && s.y <= 0.72 && tileIntact(s.x, s.z)) s.vy = 9.0;
     s.vy -= 23 * dt;

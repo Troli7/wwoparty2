@@ -14,7 +14,7 @@ import {
   type GrandGame,
   duelCover,
   pinballBumpers,
-  hotRowSafe,
+  hotFeature, hotTile, hotLaneX, hotRowZ, bumperArenaR,
   hotFloorState,
   cannonTiming,
   laserState,
@@ -71,9 +71,9 @@ export function grandStage(game: GrandGame, root: T.Group): Frame {
 
   if (game === "bumper") {
     const base = group(root);
-    const deck = mesh(base, new T.CylinderGeometry(8.6, 9.1, 1.1, 8), 0x2a3142, 0, -0.55, 0);
+    const deck = mesh(base, new T.CylinderGeometry(8.6, 9.1, 1.1, 48), 0x2a3142, 0, -0.55, 0);
     const rim = glow(
-      mesh(base, new T.TorusGeometry(8.5, 0.2, 6, 8), 0x26e2ff, 0, 0.06, 0),
+      mesh(base, new T.TorusGeometry(8.5, 0.2, 6, 48), 0x26e2ff, 0, 0.06, 0),
       0x18b5d9,
     );
     rim.rotation.x = Math.PI / 2;
@@ -90,7 +90,7 @@ export function grandStage(game: GrandGame, root: T.Group): Frame {
     return (m, players, me, t) => {
       skybox(0x131b2e, 18, 56, 0xd4ecff);
       view(0, 17.5, 15.5, 0, 0, 0.6, frame(21, 18, 23));
-      const arenaR = Math.min(8.6 * m.shared.space, Math.max(4.4, 8.6 - t * 0.068) + 8.6 * Math.max(0, m.shared.space - 1));
+      const arenaR = bumperArenaR(t);
       const sc = arenaR / 8.6;
       deck.scale.set(sc, 1, sc);
       rim.scale.set(sc, sc, 1);
@@ -107,6 +107,8 @@ export function grandStage(game: GrandGame, root: T.Group): Frame {
 
   if (game === "hotfloor") {
     const slabs = instances(root, 260);
+    const vents = instances(root, 12, new T.TorusGeometry(0.88, 0.065, 6, 24).rotateX(Math.PI/2));
+    const flames = instances(root, 24, new T.ConeGeometry(0.93, 1.95, 10));
     const lava = neon(root, 0xc92a0e, 0, -3.5, -45, 36, 0.2, 130);
     let camZ = 0;
     return (m, p, me, t, dt) => {
@@ -115,10 +117,10 @@ export function grandStage(game: GrandGame, root: T.Group): Frame {
       view(me.x * 0.4, 5.8, camZ + 8.5, me.x * 0.2, 0.5, camZ - 11, 64);
       lava.position.y = -3.5 + 0.1 * Math.sin(t * 2.5);
       const { phase, warn, drop } = hotFloorState(t);
-      const startRow = Math.max(-2, Math.floor(-camZ / 3.2) - 3);
+      const startRow = Math.max(-2, Math.floor(-camZ / hotTile.depth) - 3);
       for (let row = startRow; row < startRow + 24; row++) {
-        const z = -row * 3.2 - 1.6;
-        const mask = row < 0 ? 0b1111 : hotRowSafe(m.seed, row);
+        const z = hotRowZ(row);
+        const { mask, boost, vent, warning, erupting } = hotFeature(m.seed, row, t);
         for (let l = 0; l < 4; l++) {
           const safe = !!(mask & (1 << l));
           if (drop && !safe) continue;
@@ -130,9 +132,23 @@ export function grandStage(game: GrandGame, root: T.Group): Frame {
                 : warn && !safe
                   ? 0xff5a1a
                   : 0x453e47;
-          slabs.add(col, (l - 1.5) * 2.1, -0.18, z, 1.96, 0.36, 3.0);
+          const x = hotLaneX(l);
+          slabs.add(col, x, -0.18, z, hotTile.width-0.1, 0.36, hotTile.depth-0.1);
+          if (l === boost) {
+            for (const side of [-1,1]) for (const dz of [-0.65,0,0.65])
+              slabs.add(0xffcc30, x+side*0.36, 0.05, z+dz, 0.92, 0.09, 0.18, -side*0.59);
+          } else if (l === vent) {
+            vents.add(erupting ? 0xffdd37 : warning ? 0xff2411 : 0x67271b, x, 0.08, z, 1, 1, 1);
+            if (warning) slabs.add(0xff3311, x, 0.04, z, 0.55, 0.08, 0.55, t*6);
+            if (erupting) {
+              flames.add(0xff5210, x, 0.975, z, 1, 1, 1, t*5);
+              flames.add(0xffda49, x, 0.71, z, 1.03, 0.73, 1.03, -t*4);
+            }
+          }
         }
       }
+      vents.flush();
+      flames.flush();
       slabs.flush();
     };
   }
@@ -162,41 +178,6 @@ export function grandStage(game: GrandGame, root: T.Group): Frame {
       if (sideWall.visible) {
         sideWall.position.set(wInfo.type === 2 ? 2.4 : -2.4, 1.4, wallZ);
       }
-    };
-  }
-
-  if (game === "goldrush") {
-    const g = group(root);
-    box(g, 0xb88f59, 0, -0.4, 0, 21, 0.8, 16);
-    neon(g, 0x144e63, 0, -1.2, 0, 48, 0.2, 42);
-    for (let i = 0; i < 12; i++) {
-      const a = (i * Math.PI * 2) / 12;
-      mesh(g, new T.DodecahedronGeometry(1.3, 0), 0x6b5342, Math.sin(a) * 11.4, -0.2, Math.cos(a) * 8.6);
-    }
-    batchRigid(g);
-    const chests = instances(root, 32);
-    const coins = instances(root, 32, new T.CylinderGeometry(0.32, 0.32, 0.14, 10));
-    return (m, p, me, t) => {
-      skybox(0x3a2a36, 18, 56, 0xffd292);
-      view(0, 18.5, 13.5, 0, 0, 0.6, frame(22, 17, 22));
-      for (const o of m.shared.ore) {
-        if (o.index === 3) {
-          coins.add(0xffd43b, o.x, 0.45 + 0.1 * Math.sin(t * 5 + o.x), o.z, 1, 1, 1, t * 3);
-        } else {
-          chests.add(
-            o.index === 2 ? 0xd92b24 : 0xf5b82e,
-            o.x,
-            0.46,
-            o.z,
-            1.1,
-            0.85,
-            0.85,
-            Math.sin(t + o.x) * 0.2,
-          );
-        }
-      }
-      chests.flush();
-      coins.flush();
     };
   }
 

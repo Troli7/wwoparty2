@@ -16,7 +16,7 @@ import {
   spotlightBeam,
   mazeWalls,
   molePos,
-  rouletteZones,
+  rouletteState, seaArena, balloonArena, balloonCover,
   zoneCenter,
   rockZ, boulderLogZ,
   boulderLogLane,
@@ -26,9 +26,14 @@ import {
 import { hazeLamp, sign } from "./festivalArt";
 import { roll } from "./festival";
 
+function arenaCamera({ x, z }: { x: number; z: number }) {
+  view(0, 3 * z, 1.65 * z, 0, 0, .1 * z, frame(2 * x + 5, 2 * z + 4, 2.85 * z));
+}
+
 export function partyStage(game: PartyGame, root: T.Group): Frame {
   if(game==="smuggle"||game==="corsairs"){
     const sea=game==="corsairs", quay=group(root);
+    const edgeX=sea?seaArena.x+1.35:10.75, edgeZ=sea?seaArena.z+1.35:7.7;
     box(quay,0x114255,0,-.52,0,66,.78,58);
     if(!sea){
       for(let i=0;i<30;i++)box(quay,i%3===0?0x704638:0x855840,0,-.22,i*.5-7.25,20,.43,.485);
@@ -39,16 +44,16 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
     }
     for(const side of [-1,1]){
       for(let j=-5;j<=5;j++){
-        const x=j*2.15;
-        box(quay,0x382a2a,x,.05,side*7.7,.34,1.25,.34);
-        box(quay,0xb2763b,x,.7,side*7.7,.43,.16,.43);
-        if(j%2===0)neon(quay,0xff983a,x,.94,side*7.7,.22,.35,.22);
+        const x=j*edgeX/5;
+        box(quay,0x382a2a,x,.05,side*edgeZ,.34,1.25,.34);
+        box(quay,0xb2763b,x,.7,side*edgeZ,.43,.16,.43);
+        if(j%2===0)neon(quay,0xff983a,x,.94,side*edgeZ,.22,.35,.22);
       }
       for(let i=0;i<16;i++){
-        const x=side*(11.7+Math.sin(i*12)*.7);
-        mesh(quay,new T.DodecahedronGeometry(1.5+i%3*.3),0x293345,x,-.74,i*1.7-13);
+        const x=side*(edgeX+1+Math.sin(i*12)*.7);
+        mesh(quay,new T.DodecahedronGeometry(1.5+i%3*.3),0x293345,x,-.74,(i-7.5)*(sea?1.95:1.7));
       }
-      const tower=group(quay,side*11,0,-8);
+      const tower=group(quay,side*(edgeX+.25),0,-edgeZ-.3);
       mesh(tower,new T.CylinderGeometry(.63,1.25,4,8),0x755449,0,1.6,0);
       neon(tower,0xffbf57,0,4,0,1.1,1,1.1);
       mesh(tower,new T.ConeGeometry(1.3,1.5,8),0x843740,0,5.25,0);
@@ -56,19 +61,19 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
     batchRigid(quay);
     const beacon=group(root);
     for(let i=0;i<3;i++){
-      const arc=glow(mesh(beacon,new T.TorusGeometry(1.55-i*.38,.065,5,30,4.7),0xffffff),sea?0x28bbff:0xffbc28);
+      const arc=glow(mesh(beacon,new T.TorusGeometry((sea?seaArena.whirlpool:1.55)-i*(sea?.55:.38),.065,5,30,4.7),0xffffff),sea?0x28bbff:0xffbc28);
       arc.rotation.x=Math.PI/2;arc.rotation.z=i*2;
     }
     const items=instances(root,48,new T.OctahedronGeometry(.42));
     const fleet=instances(root,230);
     const surf=instances(root,70);
     return (m,players,me,t)=>{
-      skybox(0x161b34,24,57,0xffdeac);
-      view(0,19,14,0,0,.6,frame(24,18,23));
+      skybox(0x161b34,sea?39:24,sea?85:57,0xffdeac);
+      if(sea)arenaCamera(seaArena);else view(0,19,14,0,0,.6,frame(24,18,23));
       const [x,z]=ports[Math.floor(t/10)%4];
       beacon.position.set(sea?0:x,.14,sea?0:z);beacon.rotation.y=t*1.8;
       for(let i=0;i<60;i++){
-        const x=12*Math.sin(i*2.39+t*.042),z=8*Math.sin(i*1.873+t*.09);
+        const x=(sea?edgeX:12)*Math.sin(i*2.39+t*.042),z=(sea?edgeZ:8)*Math.sin(i*1.873+t*.09);
         if(sea||Math.abs(x)>10)surf.add(i%3?0x216174:0x30828b,x,-.105,z,.38+.32*Math.sin(i+t),.04,.055);
       }
       surf.flush();
@@ -191,18 +196,14 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
     return (m, p, me, t) => {
       skybox(0x21161f, 18, 52, 0xffcaa0);
       view(0, 19.5, 12.5, 0, 0, 0.6, frame(21, 16, 22));
-      const cycle = 4.6;
-      const round = Math.floor(t / cycle);
-      const phase = (t % cycle) / cycle;
-      const bad = rouletteZones(m.seed, round);
-      const dropped = t > 1.2 && phase > 0.52 && phase < 0.84;
+      const { phase, bad, dropped } = rouletteState(m.seed, t);
       doors.forEach(({ wrap, d }, i) => {
         const isBad = bad.includes(i);
         wrap.visible = !(dropped && isBad);
         d.material.color.setHex(
-          isBad && phase > 0.1 ? (phase > 0.35 ? 0xd93025 : 0xd98425) : 0x3b8f7e,
+          isBad && phase < 1 ? (phase > 0.55 ? 0xd93025 : 0xd98425) : 0x3b8f7e,
         );
-        wrap.position.y = isBad && phase > 0.42 && !dropped ? -0.3 + Math.sin(t * 45) * 0.05 : -0.3;
+        wrap.position.y = isBad && phase > 0.75 && phase < 1 ? -0.3 + Math.sin(t * 45) * 0.05 : -0.3;
       });
     };
   }
@@ -239,45 +240,6 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
         else logs.add(0x52463d, 2.2, 1.1, lz, 4.4, 2.2, 0.9);
       }
       logs.flush();
-    };
-  }
-
-  if (game === "whack") {
-    const g = group(root);
-    box(g, 0x355739, 0, -0.4, 0, 20, 0.8, 15.5);
-    for (let i = 0; i < 9; i++) {
-      const mp = molePos(i);
-      mesh(g, new T.CylinderGeometry(1.05, 1.2, 0.25, 10), 0x4f3b2c, mp.x, 0.06, mp.z);
-    }
-    batchRigid(g);
-    const moles = instances(root, 12, new T.CylinderGeometry(0.62, 0.72, 1.1, 10));
-    const hammers = instances(root, 12);
-    return (m, players, me, t) => {
-      skybox(0x26342c, 18, 54, 0xffe4b8);
-      view(0, 18.5, 12.5, 0, 0, 0.6, frame(21, 16, 22));
-      for (let i = 0; i < 9; i++) {
-        const kind = m.shared.tiles[i];
-        if (!kind) continue;
-        const mp = molePos(i);
-        const col = kind === 3 ? 0xd92822 : kind === 2 ? 0x38d9ff : 0xffc830;
-        moles.add(col, mp.x, 0.55 + 0.1 * Math.sin(t * 10 + i), mp.z, 1, 1, 1);
-      }
-      moles.flush();
-      for (const q of players) {
-        if (!q.out && q.sim && q.sim.progress > 0) {
-          hammers.add(
-            0xd4a45a,
-            q.x + Math.sin(q.face) * 0.9,
-            0.5,
-            q.z + Math.cos(q.face) * 0.9,
-            0.9,
-            0.55,
-            0.55,
-            q.face,
-          );
-        }
-      }
-      hammers.flush();
     };
   }
 
@@ -407,10 +369,16 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
 
   if (game === "balloon") {
     const g = group(root);
-    box(g, 0x35485c, 0, -0.4, 0, 21, 0.8, 16);
+    const edgeX = balloonArena.x + .8, edgeZ = balloonArena.z + .8;
+    box(g, 0x35485c, 0, -0.4, 0, 2 * edgeX, 0.8, 2 * edgeZ);
     for (const s of [-1, 1]) {
-      neon(g, 0x62d9ff, s * 10.3, 0.4, 0, 0.25, 0.8, 16);
-      neon(g, 0x62d9ff, 0, 0.4, s * 7.8, 21, 0.8, 0.25);
+      neon(g, 0x62d9ff, s * edgeX, 0.4, 0, 0.25, 0.8, 2 * edgeZ);
+      neon(g, 0x62d9ff, 0, 0.4, s * edgeZ, 2 * edgeX, 0.8, 0.25);
+    }
+    for (const { x, z, r } of balloonCover) {
+      mesh(g, new T.CylinderGeometry(r, r, 2.1, 16), 0x65768d, x, 1.05, z);
+      mesh(g, new T.CylinderGeometry(r * .83, r, .32, 16), 0xb9cddb, x, 2.26, z);
+      glow(mesh(g, new T.CylinderGeometry(r + .01, r + .01, .13, 16), 0xffc661, x, 1.94, z), 0xff8325);
     }
     batchRigid(g);
     const skiffs = colors.map((c) => {
@@ -423,8 +391,8 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
     const balloons = instances(root, 32, new T.SphereGeometry(0.32, 10, 8));
     const darts = instances(root, 40, new T.SphereGeometry(0.16, 6, 6));
     return (m, players, me, t) => {
-      skybox(0x283c54, 18, 56, 0xffe8c2);
-      view(0, 19.5, 13.5, 0, 0, 0.6, frame(22, 17, 22));
+      skybox(0x283c54, 36, 80, 0xffe8c2);
+      arenaCamera(balloonArena);
       skiffs.forEach((s) => (s.visible = false));
       for (const q of players) {
         if (q.out) continue;
@@ -472,6 +440,8 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
   for (const s of [-1, 1])
     mesh(minotaur, new T.ConeGeometry(0.22, 0.85, 6), 0xeee0c4, s * 0.75, 2.45, 0).rotation.z = -s * 0.7;
   batchRigid(minotaur);
+  const restRing = glow(mesh(root, new T.RingGeometry(1.24, 1.49, 32), 0xffdc69), 0xff9900);
+  restRing.rotation.x = -Math.PI / 2;
   const relics = instances(root, 12, new T.OctahedronGeometry(0.45));
   let prevMx = 0, prevMz = 0;
   return (m, p, me, t) => {
@@ -487,6 +457,12 @@ export function partyStage(game: PartyGame, root: T.Group): Frame {
     prevMx = nx;
     prevMz = nz;
     minotaur.position.set(nx, 0, nz);
+    restRing.visible = m.shared.tiles[3] === 1;
+    minotaur.scale.y = restRing.visible ? .56 : 1;
+    if (restRing.visible) {
+      restRing.position.set(nx, .06, nz);
+      restRing.scale.setScalar(1 + .11 * Math.sin(t * 9));
+    }
     for (const o of m.shared.ore)
       relics.add(0xffd43b, o.x, 0.8 + 0.14 * Math.sin(t * 4 + o.x), o.z, 1, 1.2, 1, t * 2);
     relics.flush();

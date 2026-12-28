@@ -450,7 +450,7 @@ window.onkeyup = (e) => {
 };
 const isShooter = () =>
   match?.phase === "play" &&
-  (match.game === "fireflies" || match.game === "sanctum" || match.game === "depot" ||
+  (match.game === "fireflies" || match.game === "depot" ||
     match.game === "sniper" ||
     match.game === "team_paint" ||
     match.game === "duel");
@@ -789,7 +789,7 @@ function eventScore(p: State[number], m: Match) {
       return p.finishTime
         ? p.finishTime.toFixed(1) + " s"
         : Math.max(0, Math.floor(-p.z)) + " m";
-    if (m.game === "whack" || m.game === "fishing") return s.points + " pkt";
+    if (m.game === "fishing") return s.points + " pkt";
     if(m.game==="roulette")return s.hp+"♥";
     if (m.game === "seesaw") return p.out ? "×" : "✓";
     if (m.game === "spotlight") return s.points + " 🔑";
@@ -802,7 +802,6 @@ function eventScore(p: State[number], m: Match) {
       return p.finishTime
         ? p.finishTime.toFixed(1) + " s"
         : Math.max(0, Math.floor(-p.z)) + " m";
-    if (m.game === "goldrush") return s.points + " zł";
     if (m.game === "king") return Math.round(s.charge * 10 + s.points) + " ↑";
     if(m.game==="magnet")return s.hp+"♥";
     if (m.game === "bumper") return p.out ? "×" : "✓";
@@ -834,10 +833,10 @@ function eventScore(p: State[number], m: Match) {
         : Math.max(0, Math.floor(-p.z)) + " m";
     case "deep":
       return Math.floor(p.x) + "m · " + s.hp + "♥";
-    case "wings":
-      return s.points + " · " + s.hp + "♥";
     case "climb":
       return s.points + " ↑";
+    case "depot":
+      return s.points + " · " + Math.max(0, s.hp) + "♥";
     case "stack":
       return s.levels.length + " ▤";
     default:
@@ -860,7 +859,8 @@ function scoreboard(m: Match) {
     String((remaining / duration) * 360) + "deg",
   );
   clockEl.classList.toggle("urgent", remaining <= 5);
-  clockText.textContent = String(remaining);
+  const remStr = String(remaining);
+  if (clockText.textContent !== remStr) clockText.textContent = remStr;
   for (const [id, badge] of badges.entries()) {
     const p = state.find((p) => p.id === id);
     badge.el.hidden = !p || p.spectator;
@@ -878,7 +878,7 @@ function scoreboard(m: Match) {
     const value = p.sim
       ? eventScore(p, m)
       : m.game === "castle"
-        ? String(p.metric)
+        ? p.out ? "×" : Math.max(0, 3 - p.metric) + "♥"
         : m.game === "mill"
           ? "⚙" + -p.metric
           : m.game === "lava"
@@ -1414,7 +1414,6 @@ function display(m: Match) {
       line("p","Zmień pozycję o 2,6 m, żeby odnowić amunicję."+(m.game==="team_paint"?"":" Skok pozwala uniknąć pocisku."),"hint");
     if (state.length === 9 && isTeamGame(m.game) && !isBossGame(m.game)) {
       const rule = m.game === "tug" ? "Liczy się średnia siła na zawodnika."
-        : m.game === "team_relay" ? "Czwórka biegnie o 8% szybciej bez pochodni. Nosiciele mają równe tempo."
         : m.game === "koth" ? "Czwórka ma +25% wpływu na osobę, +8% szybkości i o 25% krótszą przerwę między ciosami."
         : m.game === "payload" ? "Każdy z czterech graczy ma 25% więcej wpływu na strefę."
         : "Mniejsza drużyna porusza się o 8% szybciej.";
@@ -1661,7 +1660,7 @@ socket.on(
     if(status.game==="tron" && status.phase==="play" && status.shared.tiles.length){
       // Packed trail samples are render-only. Physics stays at full precision.
       status.shared.ore=status.shared.tiles.map(v=>({
-        index:v&15,x:((v>>>4)&4095)/128-16,z:(v>>>16)/128-16
+        index:v&15,x:((v>>>4)&4095)/64-32,z:(v>>>16)/64-32
       }));
     }
     const was = state.find((p) => p.id === me),
@@ -1691,12 +1690,10 @@ socket.on(
       if (isFpp(status.game)) {
         if (now.sim.guard > was.sim.guard && now.sim.origin <= 0) sfx("hurt");
         if (status.game === "fireflies" && now.sim.clock > was.sim.clock) sfx("shot");
-        if (status.game === "sanctum" && now.sim.charge > was.sim.charge) sfx("coin");
         if (status.game === "ronin" && now.sim.clock > was.sim.clock) sfx("parry");
       }
       if (
-        (status.game === "wings" ||
-          status.game === "depot" ||
+        (status.game === "depot" ||
           status.game === "sniper" ||
           status.game === "duel" ||
           status.game === "team_paint" ||
@@ -1713,7 +1710,7 @@ socket.on(
         if (now.sim.charge > was.sim.charge) sfx("parry");
       }
       if (
-        !["lunar", "deep", "wings", "stack", "bow", "curl", "shield", "forge", "echo", "boss_dragon", "fishing", "king", "supper"].includes(status.game) &&
+        !["lunar", "deep", "stack", "bow", "curl", "shield", "forge", "echo", "boss_dragon", "fishing", "king", "supper"].includes(status.game) &&
         !isFpp(status.game)
       ) {
         if (was.sim.vy <= 0 && now.sim.vy > 4.5) sfx("jump");
@@ -1870,11 +1867,7 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
     else if (p.out)
       text = "OBSERWUJESZ • " + state.filter((q) => !q.out).length + " W GRZE";
     else if (s && isFpp(m.game)) {
-      if(m.game==="sanctum"){
-        const a=Math.atan2(-s.x,s.z)-s.angle;
-        text="RELIKTY "+s.charge+"/3  •  OŁTARZ "+"↑↗→↘↓↙←↖"[(Math.round(a*4/Math.PI)%8+8)%8]+"  •  "+(p.cool>0?p.cool.toFixed(1)+" s":"ZRYW");
-        fill=1-p.cool/2.7;
-      }else if(m.game==="fireflies"){
+      if(m.game==="fireflies"){
         text=s.hp?"STRZAŁY  "+s.hp+" / 6":"PRZEŁADOWANIE";
         fill=s.hp?s.hp/6:1-s.delay/1.55;
       }else if(m.game==="ronin"){
@@ -1898,10 +1891,6 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
       const g = m.game,
         t = m.elapsed;
       switch (g) {
-        case "mine":
-          text = "WOREK  " + s.progress + "/5   •   LPM  Kradzież";
-          fill = Math.max(0, 1 - s.delay / 2.2);
-          break;
         case "ink":
           text =
             "ROZPRYSK   •   " +
@@ -1991,16 +1980,14 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
           break;
         case "depot":
           text =
-            s.progress > 0
+            "♥".repeat(Math.max(0, s.hp)) +
+            "  •  " +
+            (s.progress > 0
               ? "POTRÓJNY STRZAŁ!  •  " + s.points + " pkt"
               : s.guard > 0
-                ? "OSŁONA"
-                : "TRAFIENIA  •  " + s.points;
+                ? "OSŁONA  •  " + s.points + " pkt"
+                : "TRAFIENIA  •  " + s.points);
           fill = s.progress > 0 ? s.progress / 6.5 : 1 - Math.max(0, s.clock / 1.65);
-          break;
-        case "wings":
-          text = "PANCERZ  •  " + "◆".repeat(Math.max(0, s.hp));
-          fill = 1 - Math.max(0, s.clock / 3.2);
           break;
         case "climb":
           text = "POMOST  •  " + s.points;
@@ -2015,16 +2002,21 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
         case "gladiator":
           text = "ŻYCIA  •  " + "♥".repeat(Math.max(0, s.hp));
           break;
+        case "hex": {
+          const floor = Math.max(1, Math.min(5, Math.round((p.y - 0.68) / 4.5) + 1));
+          text = `ZAPADNIA  •  PIĘTRO ${floor} / 5`;
+          break;
+        }
         case "crown":
-          text = s.progress ? "MASZ KORONĘ! UCIEKAJ!" : "ZDOBĄDŹ KORONĘ  •  LPM";
+          text = s.progress ? "MASZ KORONĘ! UCIEKAJ! (SPACJA SKOK)" : "ZDOBĄDŹ KORONĘ  •  LPM · SPACJA SKOK";
           break;
         case "tron":
           text = s.hp+"♥  ·  SKOK  •  " + (p.cool > 0 ? p.cool.toFixed(1) + " s" : "SPACJA");
-          fill = Math.max(0, 1 - p.cool / 2.8);
+          fill = Math.max(0, 1 - p.cool / 2.4);
           break;
         case "grapple":
-          text = Math.max(0, Math.floor(-p.z)) + " / 170 m";
-          fill = Math.max(0, Math.min(1, -p.z / 170));
+          text = Math.max(0, Math.floor(-p.z)) + " / 165 m";
+          fill = Math.max(0, Math.min(1, -p.z / 165));
           break;
         case "tug":
           text =
@@ -2060,14 +2052,14 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
         case "boss_sniper":
           text =
             p.team === 2
-              ? "SNAJPER  •  CELUJ WASD + SPACJA/LPM"
-              : "UCIEKAJ DO BRAMY  •  CHOWAJ SIĘ ZA MURAMI";
+              ? `SNAJPER  •  TRAFIENIA ${s.points}  •  CELUJ WASD + SPACJA/LPM`
+              : "UCIEKAJ DO BRAMY  •  OSŁONA CHRONI TYLKO 0,75 s!";
           break;
         case "boss_tag":
           text =
             p.team === 2
               ? `CIEŃ  •  ZARAŹ OCALAŁYCH (${m.shared.tiles[0] ?? 0})`
-              : `OCALAŁY  •  PRZETRWAJ!`;
+              : `OCALAŁY  •  LPM SPRINT OCHRONNY  •  PRZETRWAJ!`;
           break;
         case "cannon":
         case "laser":
@@ -2085,9 +2077,6 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
         case "iceberg":
           text = Math.max(0, Math.floor(-p.z)) + " / 155 m   •   " + "♥".repeat(Math.max(0, s.hp));
           fill = Math.max(0, Math.min(1, -p.z / 155));
-          break;
-        case "goldrush":
-          text = "ZŁOTO  •  " + s.points + " pkt";
           break;
         case "duel":
           text = "REWOLWER  •  " + "♥".repeat(Math.max(0, s.hp));
@@ -2127,15 +2116,20 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
           text = Math.max(0, Math.floor(-p.z)) + " / 175 m";
           fill = Math.max(0, Math.min(1, -p.z / 175));
           break;
-        case "whack":
         case "fishing":
           text = "PUNKTY  •  " + s.points;
           break;
         case "pendulum":
         case "crates":
         case "balloon":
-        case "maze":
           text = "ŻYCIA  •  " + "♥".repeat(Math.max(0, s.hp)) + (s.points ? "   •   " + s.points + " pkt" : "");
+          break;
+        case "maze":
+          text =
+            "ŻYCIA  •  " +
+            "♥".repeat(Math.max(0, s.hp)) +
+            (s.points ? "   •   " + s.points + " pkt" : "") +
+            (m.shared.tiles[3] === 1 ? "   •   MINOTAUR ODPOCZYWA!" : "");
           break;
         case "team_basket": {
           const b=m.shared.tiles,dist=Math.hypot((p.team===1?9.6:-9.6)-p.x,p.z);
@@ -2149,18 +2143,15 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
           break;
         case "team_bridge": {
           const goal = m.shared.tiles[2] || 12;
-          text = `MOST  •  CZERWONI ${m.shared.tiles[0] ?? 0}/${goal}  :  ${m.shared.tiles[1] ?? 0}/${goal} NIEBIESCY`;
+          text = `MOST  •  CZERWONI ${m.shared.tiles[0] ?? 0}/${goal}  :  ${m.shared.tiles[1] ?? 0}/${goal} NIEBIESCY  •  LPM KRADZIEŻ / SABOTAŻ`;
           break;
         }
-        case "team_relay":
-          text = `SZTAFETA  •  CZERWONI ${m.shared.tiles[0] ?? 0}/24  :  ${m.shared.tiles[1] ?? 0}/24 NIEBIESCY`;
-          break;
         case "boss_dragon": {
           const maxHp = m.shared.tiles[3] || 24;
           const curHp = m.shared.tiles[2] ?? 0;
           text =
             p.team === 2
-              ? `SMOK  •  HP ${curHp}/${maxHp}`
+              ? `SMOK  •  HP ${curHp}/${maxHp}  •  LPM OGIEŃ · SPACJA KULA`
               : `RYCERZ  •  SMOK HP ${curHp}/${maxHp}  (LPM przy baliście)`;
           fill = curHp / maxHp;
           break;
@@ -2405,7 +2396,7 @@ renderer.setAnimationLoop((now) => {
     }
     if (
       mode &&
-      ((isFpp(mode) && (mode !== "sanctum" || i === me || (p && local && Math.hypot(p.x-local.x,p.z-local.z)<.82))) ||
+      (isFpp(mode) ||
        ["curl", "shield", "forge", "echo", "lunar", "bow"].includes(mode))
     ) {
       m.root.visible = m.marker.visible = false;
@@ -2414,7 +2405,7 @@ renderer.setAnimationLoop((now) => {
     }
     if (
       mode &&
-      ["deep", "rally", "wings", "stack", "tron", "bumper", "fishing", "balloon","corsairs"].includes(mode)
+      ["deep", "rally", "stack", "tron", "bumper", "fishing", "balloon","corsairs"].includes(mode)
     ) {
       m.root.visible = m.marker.visible = false;
       m.label.hidden = true;

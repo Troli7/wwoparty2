@@ -382,12 +382,9 @@ const metalSurface = new Set([
 ]);
 const sandSurface = new Set([
   "beach",
-  "goldrush",
-  "whack",
   "gladiator",
   "soccer",
   "ctf",
-  "team_relay",
 ]);
 let lastStepAt = 0;
 export function stepSound(game: string, speed: number, now: number) {
@@ -742,13 +739,9 @@ const styleOf: Record<string, Style> = {
   hotfloor: "rush",
   iceberg: "rush",
   boulder: "rush",
-  team_relay: "rush",
-  wings: "rush",
   // Twilight western / heist groove
   duel: "western",
-  goldrush: "western",
   team_heist: "western",
-  mine: "western",
   traffic: "western",
   depot: "western",
   // Playful Mario/Pummel Party bounce
@@ -758,7 +751,6 @@ const styleOf: Record<string, Style> = {
   dodge: "party",
   bumper: "party",
   balloon: "party",
-  whack: "party",
   crown: "party",
   ink: "party",
   team_paint: "party",

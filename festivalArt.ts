@@ -192,8 +192,8 @@ function sideCam(space = false) {
   view(0, 7.2, 22, 0, 5.65, 0, frame(23, 15.4, 22));
 }
 export function festivalStage(game: Festival, root: T.Group): Frame {
-  if (game === "ink" || game === "mine" || game === "watch") {
-    const mining = game === "mine",
+  if (game === "ink" || game === "watch") {
+    const mining = false,
       watch = game === "watch";
     yard(root, mining ? 0x49332e : watch ? 0x5b5853 : 0x433d48, mining);
     const pieces = instances(root, 220);

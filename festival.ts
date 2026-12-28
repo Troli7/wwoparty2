@@ -3,10 +3,6 @@ export const festival = {
     "Wojna barw",
     "Maluj bruk, przebiegając po nim. Przejmuj także pola rywali. Liczy się kolor każdego pola w chwili zakończenia rundy.",
   ],
-  mine: [
-    "Kopalnia bursztynu",
-    "Zbieraj kryształy i wracaj na środkową wagę, aby je sprzedać. Ciężki worek spowalnia. Wygrywa największy utarg.",
-  ],
   ski: [
     "Biały wąwóz",
     "Zjedź między chorągwiami. Każda ominięta bramka odbiera serce. Masz cztery serca. Przeżyj i przejedź jak najwięcej bramek.",
@@ -44,7 +40,6 @@ export type Festival = keyof typeof festival;
 export const isFest = (g: string): g is Festival => Object.hasOwn(festival, g);
 export const festTimes = {
   ink: 45,
-  mine: 52,
   ski: 48,
   lunar: 55,
   bow: 48,
@@ -58,10 +53,6 @@ export const festControls: Record<Festival, [string, string][]> = {
   ink: [
     ["WASD", "Bieg"],
     ["Spacja", "Rozprysk"],
-  ],
-  mine: [
-    ["WASD", "Bieg"],
-    ["LPM", "Kradzież"],
   ],
   ski: [
     ["A / D", "Skręt"],
@@ -92,7 +83,6 @@ export const festControls: Record<Festival, [string, string][]> = {
 };
 export const festTips = {
   ink: "Rozprysk przejmuje także sąsiednie pola. Odnawia się co 3 sekundy.",
-  mine: "Podejdź do rywala i naciśnij LPM, by zabrać jeden kryształ. Worek mieści pięć sztuk.",
   ski: "Omijaj skały na stoku i spychaj rywali ciałem! Bramki szybko się zwężają, a zjazd przyspiesza.",
   lunar:
     "Zielone wskazania prędkości oznaczają bezpieczne podejście. Uważaj na zapas paliwa.",

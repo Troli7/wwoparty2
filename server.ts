@@ -13,6 +13,7 @@ const http = createServer(
 const io = new Server(http, {
   maxHttpBufferSize: 16384,
   serveClient: false,
+  perMessageDeflate: false,
   pingInterval: 15000,
   pingTimeout: 30000,
 });
@@ -330,7 +331,7 @@ setInterval(() => {
       if(status.game==="tron"&&phase==="play"){
         // Two 12-bit positions and a four-bit owner replace up to 860 objects.
         const tiles=status.shared.ore.map(o=>
-          (Math.round((o.z+16)*128)<<16)|(Math.round((o.x+16)*128)<<4)|(o.index&15));
+          (Math.round((o.z+32)*64)<<16)|(Math.round((o.x+32)*64)<<4)|(o.index&15));
         status.shared={...status.shared,ore:[],tiles};
       }
       const target = important ? io.to(code) : io.to(code).volatile;

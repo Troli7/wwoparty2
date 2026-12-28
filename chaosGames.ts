@@ -7,7 +7,7 @@ import { roll, board } from "./festival";
 export const chaosRules = {
   sumo: [
     "Wulkaniczne Sumo",
-    "Zepchnij rywali z bazaltowej areny do lawy! Im częściej obrywasz, tym dalej lecisz. Używaj uderzenia LPM i szarży Shift.",
+    "Zepchnij rywali z bazaltowej areny do lawy! Im częściej obrywasz, tym dalej lecisz. Używaj uderzenia LPM i uniku Shift.",
   ],
   sniper: [
     "Dachowa Zasadzka",
@@ -19,7 +19,7 @@ export const chaosRules = {
   ],
   hex: [
     "Zapadnia",
-    "Trzypiętrowa wieża z pękających heksów! Płyty znikają niespełna sekundę po nadepnięciu. Przeskakuj wyrwy i odcinaj rywali.",
+    "Pięciopiętrowa wieża z pękających heksów! Płyty znikają niespełna sekundę po nadepnięciu. Przeskakuj wyrwy i odcinaj rywali.",
   ],
   crown: [
     "Korona Cienia",
@@ -67,7 +67,7 @@ export const chaosControls: Record<ChaosGame, [string, string][]> = {
   sumo: [
     ["WASD", "Ruch"],
     ["LPM", "Potężny cios"],
-    ["Shift", "Szarża"],
+    ["Shift", "Unik"],
     ["Spacja", "Skok"],
   ],
   sniper: [
@@ -90,6 +90,7 @@ export const chaosControls: Record<ChaosGame, [string, string][]> = {
   crown: [
     ["WASD", "Bieg"],
     ["LPM", "Kradzież / Cios"],
+    ["Spacja", "Skok na podest"],
     ["Shift", "Unik"],
   ],
   dodge: [
@@ -126,12 +127,12 @@ export const chaosTips: Record<ChaosGame, string> = {
   sumo: "Uważaj na czerwone kręgi gejzerów — wybuchają po chwili i wyrzucają w górę. Im wyższy %, tym dalej lecisz!",
   sniper: "Kliknij na arenę, by płynnie celować myszą. Na środku dachu co 12 s pojawia się kryształ leczący +1 ♥.",
   blade: "Wiązki uruchamiają się po 1,5 s. Czerwone przeskakuj Spacją, a fioletowe mijaj ślizgiem Shift!",
-  hex: "Płyty zaczynają pękać po 1,4 s. Skacz między heksami, by oszczędzać grunt pod nogami.",
-  crown: "Wskocz na narożne turkusowe skocznie, by przeskoczyć pogoń i utrzymać koronę!",
+  hex: "Masz pięć poziomów. Po 1,4 s płyty zaczną pękać. Skacz między heksami, by oszczędzać grunt pod nogami.",
+  crown: "Wskocz Spacją na środkowy podest lub skorzystaj z turkusowych skoczni.",
   dodge: "Przejdź obok wolnej kuli, by ją podnieść, a LPM rzuć! Shift w chwili trafienia odbija kulę z powrotem.",
   tron: "Dwie szanse. Smugi włączają się po 1,6 s. Masz skok co 2,4 s — użyj go, gdy rywal zamknie ci drogę!",
   meteor: "Po 15 s spadają dwa meteory naraz! Czerwony krąg wskazuje cel, a po wybuchu przeskocz falę.",
-  grapple: "Upadek odbiera jedno z 3 żyć i cofa o kawałek. Uważaj na wiatr i żelazne wahadła!",
+  grapple: "Upadek odbiera jedno z 3 żyć i cofa o kawałek. Przeskakuj czerwone belki. Turkusowe strzałki przyspieszają bieg!",
   gladiator: "Gdy krata na podłodze zaświeci się na żółto, za sekundę wysuną się kolce. Paruj Spacją ciosy rywali!",
 };
 
@@ -145,7 +146,9 @@ export const roofCover = [
   [0, 6.0],
 ];
 
+export const crownDeck = { radius: 2.45, height: 1.55 };
 export const crownPillars = [
+  [-6.1, 0], [6.1, 0], [-2.7, -5.3], [2.7, 5.3],
   [-4.8, -3.4],
   [4.8, -3.4],
   [-4.8, 3.4],
@@ -153,23 +156,30 @@ export const crownPillars = [
 ];
 
 export const crownPads = [
+  [-4, 0], [4, 0], [0, -4], [0, 4],
   [-7.6, -5.6],
   [7.6, -5.6],
   [-7.6, 5.6],
   [7.6, 5.6],
 ];
 
+export const tronHalf = 25, tronTrailLimit = 1500;
+export const hexSide = 9, hexCount = hexSide ** 2, hexFloors = 5, hexStep = 4.5;
+export const hexHeight = (layer: number) => layer * hexStep;
 export function hexTilePos(layer: number, idx: number) {
-  const gx = (idx % 7) - 3;
-  const gz = Math.floor(idx / 7) - 3;
-  const x = gx * 2.02 + (gz % 2 ? 1.01 : 0);
+  const gx = (idx % hexSide) - 4;
+  const gz = Math.floor(idx / hexSide) - 4;
+  const x = gx * 2.02 + (gz % 2 ? 0.505 : -0.505);
   const z = gz * 1.75;
-  const y = layer * 4.5;
-  return { x, y, z };
+  return { x, y: hexHeight(layer), z };
 }
 
+export function bridgeFeature(seg: number) {
+  if (seg < 3 || seg > 52) return "";
+  return seg % 12 === 3 ? "boost" : seg % 12 === 8 ? "beam" : seg % 12 === 10 ? "narrow" : "";
+}
 export function bridgeGap(seed: number, seg: number) {
-  if (seg < 3 || seg > 53) return 0;
+  if (seg < 3 || seg > 53 || bridgeFeature(seg) || bridgeFeature(seg-1) === "narrow" || bridgeFeature(seg+1) === "narrow") return 0;
   const r = roll(seed + 77, seg);
   if (r < 0.2) return 1;
   if (r < 0.4) return 2;
@@ -177,12 +187,22 @@ export function bridgeGap(seed: number, seg: number) {
   return 0;
 }
 
+const bridgeSpans = [
+  [[0, 6.4]], [[1.6, 3.1]], [[-1.6, 3.1]], [[-2.15, 1.9], [2.15, 1.9]], [[0, 2.8]],
+];
+export function bridgePlanks(seed: number, seg: number) {
+  return bridgeSpans[bridgeFeature(seg) === "narrow" ? 4 : bridgeGap(seed, seg)];
+}
+export function bridgeSolid(seed: number, x: number, z: number) {
+  return bridgePlanks(seed, Math.floor(-z / 3)).some(([cx, w]) => Math.abs(x-cx) <= w/2);
+}
+
 export function pendulumX(seed: number, idx: number, t: number) {
   return Math.sin(t * (2.95 + (idx % 3) * 0.55) + seed + idx * 1.7) * 2.95;
 }
 
-export function sumoArenaR(t: number, space: number) {
-  return Math.min(7.8 * space, Math.max(3.4, 7.8 - t * 0.088) + 7.8 * Math.max(0, space - 1));
+export function sumoArenaR(t: number) {
+  return Math.max(3.4, 7.8 - Math.max(0, t) * 0.088);
 }
 
 export function sumoGeyser(seed: number, t: number, arenaR: number) {
@@ -214,6 +234,7 @@ export function meteorState(seed: number, t: number) {
   return { wave, wavePhase, spots, ringR: wavePhase > 0.72 ? (wavePhase - 0.72) * 32 : -1 };
 }
 
+export const sword = { reach: 2.35, halfArc: 1.08, duration: 0.22, flash: 0.24 };
 export function gladiatorSpikes(t: number) {
   const phase = t % 3.6;
   return { up: phase > 2.55, warn: phase > 1.85 && phase <= 2.55 };
@@ -229,7 +250,7 @@ export function meteorSpot(seed: number, wave: number) {
 export function initChaosBoard(seed: number, g: ChaosGame) {
   const b = board();
   if (g === "hex") {
-    b.tiles = Array(147).fill(0);
+    b.tiles = Array(hexCount * hexFloors).fill(0);
   }
   if (g === "dodge") {
     for (let i = 0; i < 6; i++) {
@@ -297,9 +318,8 @@ export function spawnChaos(g: ChaosGame, s: Driver["sim"], i: number, n: number)
     s.hp = 3;
     s.guard = 1.6;
   } else if (g === "hex") {
-    // Spawn on guaranteed intact central ring tiles of layer 2
-    const ring = [17, 18, 23, 25, 30, 31, 24, 16, 32, 10];
-    const pos = hexTilePos(2, ring[i % ring.length]);
+    const ring = [22, 58, 38, 42, 30, 50, 32, 48, 39, 41];
+    const pos = hexTilePos(hexFloors - 1, ring[i % ring.length]);
     s.x = pos.x;
     s.z = pos.z;
     s.y = pos.y + 0.68;
@@ -328,9 +348,8 @@ export function spawnChaos(g: ChaosGame, s: Driver["sim"], i: number, n: number)
     s.hp = 3;
     s.progress = 0;
   } else if (g === "tron") {
-    // Large 15x15 arena, spawn around ring facing tangentially inward!
-    s.x = 9.2 * Math.sin(a);
-    s.z = 9.2 * Math.cos(a);
+    s.x = tronHalf * 0.64 * Math.sin(a);
+    s.z = tronHalf * 0.64 * Math.cos(a);
     s.angle = a + Math.PI * 0.72;
     s.hp = 2;
     s.y = 0.5;
@@ -366,7 +385,7 @@ export function simulateChaos<P extends Driver>(
     Number(p.keys.has(k) || p.keys.has(a));
 
   if (game === "sumo") {
-    const arenaR = sumoArenaR(t, b.space);
+    const arenaR = sumoArenaR(t);
     const { gx, gz, warn: geyserWarn, active: geyserActive } = sumoGeyser(seed, t, arenaR);
 
     for (const p of players) {
@@ -413,9 +432,9 @@ export function simulateChaos<P extends Driver>(
       }
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.2;
-        s.delay = 0.13;
-        s.vx += Math.sin(s.angle) * 6.5;
-        s.origin += Math.cos(s.angle) * 6.5;
+        s.delay = 0.17;
+        s.vx += Math.sin(s.angle) * 8.1;
+        s.origin += Math.cos(s.angle) * 8.1;
       }
       if (jump && s.y <= 0.7 && p.stun <= 0) s.vy = 8.4;
       if (p.stun <= 0) {
@@ -437,16 +456,16 @@ export function simulateChaos<P extends Driver>(
         fx({ x: s.x, y: s.y, z: s.z }, 0xff5500);
       }
 
-      if (t > 0.8 && ((punch && s.guard <= 0) || s.delay > 0)) {
-        if (punch) s.guard = 0.48;
+      if (t > 0.8 && punch && s.guard <= 0 && p.stun <= 0) {
+        s.guard = 0.48;
         for (const q of players) {
           if (q === p || q.stun > 0.18) continue;
           const dx = q.sim.x - s.x,
             dz = q.sim.z - s.z,
             d = Math.hypot(dx, dz);
-          if (d < (s.delay > 0 ? 1.45 : 2.0) && d > 0.01) {
+          if (d < 2.0 && d > 0.01) {
             const mult = 1 + q.sim.charge * 0.48;
-            const force = (s.delay > 0 ? 10.5 : 9.5) * mult;
+            const force = 9.5 * mult;
             q.sim.vx = (dx / d) * force;
             q.sim.origin = (dz / d) * force;
             q.sim.vy = 4.0;
@@ -513,7 +532,7 @@ export function simulateChaos<P extends Driver>(
 
       if (dash && s.clock <= 0) {
         s.clock = 1.65;
-        s.charge = 0.14;
+        s.charge = 0.18;
         s.guard = Math.max(s.guard, 0.18);
       }
       if (jump && s.y <= 0.7) s.vy = 8.4;
@@ -689,13 +708,13 @@ export function simulateChaos<P extends Driver>(
       let jump = p.taps.has("Space");
       let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
 
-      const layer = Math.max(0, Math.min(2, Math.round((s.y - 0.68) / 4.5)));
+      const layer = Math.max(0, Math.min(hexFloors - 1, Math.round((s.y - 0.68) / hexStep)));
       if (p.bot) {
         let bestX = 0,
           bestZ = 0,
           bestScore = -999;
-        for (let idx = 0; idx < 49; idx++) {
-          const st = b.tiles[layer * 49 + idx];
+        for (let idx = 0; idx < hexCount; idx++) {
+          const st = b.tiles[layer * hexCount + idx];
           if (st !== 0) continue;
           const pos = hexTilePos(layer, idx);
           const d = Math.hypot(pos.x - s.x, pos.z - s.z);
@@ -713,12 +732,12 @@ export function simulateChaos<P extends Driver>(
 
       if (dash && p.cool <= 0) {
         p.cool = 1.4;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = s.delay > 0 ? 9.6 : 6.0;
-      s.x = clamp(s.x + (h / len) * spd * dt, 7.6);
-      s.z = clamp(s.z - (v / len) * spd * dt, 6.6);
+      s.x = clamp(s.x + (h / len) * spd * dt, 10);
+      s.z = clamp(s.z - (v / len) * spd * dt, 8.5);
       if (h || v) s.angle = Math.atan2(h, -v);
 
       const prevY = s.y;
@@ -726,15 +745,16 @@ export function simulateChaos<P extends Driver>(
       s.y += s.vy * dt;
 
       let grounded = false;
-      for (let l = 2; l >= 0; l--) {
-        const floorY = l * 4.5 + 0.68;
-        if (s.vy <= 0 && prevY >= floorY - 0.3 && s.y <= floorY + 0.16) {
+      for (let l = hexFloors - 1; l >= 0; l--) {
+        const floorY = hexHeight(l) + 0.68;
+        if (s.vy <= 0 && prevY >= floorY && s.y <= floorY) {
           let stood = -1;
-          for (let idx = 0; idx < 49; idx++) {
-            const tileIdx = l * 49 + idx;
+          for (let idx = 0; idx < hexCount; idx++) {
+            const tileIdx = l * hexCount + idx;
             if (b.tiles[tileIdx] === -1) continue;
             const pos = hexTilePos(l, idx);
-            if (Math.hypot(pos.x - s.x, pos.z - s.z) < 1.24) {
+            const dx = Math.abs(pos.x-s.x), dz = Math.abs(pos.z-s.z);
+            if (dx <= 1.01 && dz + dx/Math.sqrt(3) <= 2.02/Math.sqrt(3)) {
               stood = tileIdx;
               break;
             }
@@ -749,7 +769,7 @@ export function simulateChaos<P extends Driver>(
         }
       }
       if (grounded && jump) s.vy = 9.0;
-      if (s.y < -2.4) {
+      if (s.y < hexHeight(0) - 3) {
         s.hp = 0;
         fx({ x: s.x, y: -1.5, z: s.z }, 0xff4400);
       }
@@ -804,41 +824,49 @@ export function simulateChaos<P extends Driver>(
       }
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.35;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
-      // Corner jump pads launch toward center/opposite corner
-      if (s.y <= 0.72) {
-        for (const [px, pz] of crownPads) {
-          if (Math.hypot(s.x - px, s.z - pz) < 1.05) {
-            s.vy = 11.2;
-            s.vx = -px * 0.95;
-            s.origin = -pz * 0.95;
-            fx({ x: px, y: 0.5, z: pz }, 0x33ffee);
-            break;
-          }
+      const onDeck = Math.hypot(s.x, s.z) <= crownDeck.radius;
+      const feet = s.y - 0.68;
+      const grounded = s.vy === 0 && (Math.abs(feet) < 0.001 ||
+        (onDeck && Math.abs(feet - crownDeck.height) < 0.001));
+      if (grounded && p.stun <= 0) {
+        const pad = crownPads.find(([x,z]) => Math.hypot(s.x-x, s.z-z) < 1.05);
+        if (pad) {
+          s.vy = 11.6;
+          s.vx = -s.x;
+          s.origin = -s.z;
+          fx({ x: pad[0], y: 0.5, z: pad[1] }, 0x33ffee);
+        } else if (p.taps.has("Space") || (p.bot && !onDeck && Math.hypot(s.x,s.z) < 4.7)) {
+          s.vy = 9.6;
         }
       }
-      s.vy -= 22 * dt;
-      s.y = Math.max(0.68, s.y + s.vy * dt);
-      if (s.y <= 0.68) {
-        s.vy = 0;
-        s.vx = 0;
-        s.origin = 0;
-      }
-
       const len = Math.max(1, Math.hypot(h, v));
       const baseSpd = isCrown ? 5.75 : 6.45;
-      const spd = p.stun > 0 ? 1.5 : s.delay > 0 ? 10.4 : baseSpd;
-      const nx = clamp(s.x + ((h / len) * spd + s.vx * 0.45) * dt, 9.2);
-      const nz = clamp(s.z + (-(v / len) * spd + s.origin * 0.45) * dt, 7.2);
+      const launched = !!(s.vx || s.origin);
+      const spd = p.stun > 0 ? 1.5 : launched ? 2.4 : s.delay > 0 ? 10.4 : baseSpd;
+      const nx = clamp(s.x + ((h / len) * spd + s.vx) * dt, 9.2);
+      const nz = clamp(s.z + (-(v / len) * spd + s.origin) * dt, 7.2);
       const hitPillar = (x: number, z: number) =>
         crownPillars.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.25);
       if (!hitPillar(nx, s.z)) s.x = nx;
       if (!hitPillar(s.x, nz)) s.z = nz;
+      if (p.bot && hitPillar(nx, nz)) {
+        const side = Math.sign(h || 1) * 4 * dt;
+        if (!hitPillar(s.x, s.z + side)) s.z = clamp(s.z + side, 7.2);
+      }
+      const deckY = crownDeck.height + 0.68;
+      const floor = Math.hypot(s.x,s.z) <= crownDeck.radius && s.y >= deckY ? deckY : 0.68;
+      s.vy -= 22 * dt;
+      s.y += s.vy * dt;
+      if (s.y <= floor) {
+        s.y = floor;
+        s.vy = s.vx = s.origin = 0;
+      }
       if (h || v) s.angle = Math.atan2(h, -v);
 
       // Pick up free crown at center
-      if (!holder && Math.hypot(s.x, s.z) < 1.35) {
+      if (!holder && Math.abs(s.y - deckY) < 0.85 && Math.hypot(s.x, s.z) < 1.35) {
         s.progress = 1;
         s.guard = 1.1;
         s.points += 2;
@@ -847,7 +875,7 @@ export function simulateChaos<P extends Driver>(
         fx({ x: s.x, y: 1.5, z: s.z }, 0xffdc42);
       } else if (!isCrown && holder && holder.sim.guard <= 0 && p.stun <= 0) {
         const d = Math.hypot(holder.sim.x - s.x, holder.sim.z - s.z);
-        if (d < (hit || s.delay > 0 ? 1.85 : 1.05)) {
+        if (Math.abs(s.y - holder.sim.y) < 1.25 && d < (hit ? 1.85 : 1.05)) {
           holder.sim.progress = 0;
           holder.stun = 0.55;
           s.progress = 1;
@@ -902,7 +930,7 @@ export function simulateChaos<P extends Driver>(
 
       if (dash && p.cool <= 0) {
         p.cool = 1.3;
-        s.delay = 0.16;
+        s.delay = 0.2;
         s.guard = Math.max(s.guard, 0.28);
       }
       const len = Math.max(1, Math.hypot(h, v));
@@ -998,13 +1026,13 @@ export function simulateChaos<P extends Driver>(
       if (p.bot) {
         const aheadX = s.x + Math.sin(s.angle) * 2.8;
         const aheadZ = s.z + Math.cos(s.angle) * 2.8;
-        const wallDanger = Math.abs(aheadX) > 12.6 || Math.abs(aheadZ) > 12.6;
+        const wallDanger = Math.abs(aheadX) > tronHalf - 2.4 || Math.abs(aheadZ) > tronHalf - 2.4;
         const trailDanger =
           t > 1.6 &&
           b.ore.some((o) => {
             const owner = o.index % 16;
             const born = Math.floor(o.index / 16);
-            if (owner === p.id && tickNum - born < 28) return false;
+            if (owner === p.id && tickNum - born < 26) return false;
             return Math.hypot(o.x - aheadX, o.z - aheadZ) < 1.5;
           });
         if (wallDanger || trailDanger) {
@@ -1034,7 +1062,7 @@ export function simulateChaos<P extends Driver>(
         fx({x:s.x,y:s.y,z:s.z},0xff4400);
         if(s.hp>0){
           const a=s.slot*2*Math.PI/players.length;
-          s.x=Math.sin(a)*10;s.z=Math.cos(a)*10;s.angle=a+Math.PI*.72;
+          s.x=Math.sin(a)*tronHalf*.68;s.z=Math.cos(a)*tronHalf*.68;s.angle=a+Math.PI*.72;
           s.guard=1.6;
         }
       };
@@ -1042,10 +1070,10 @@ export function simulateChaos<P extends Driver>(
       // Drop continuous ribbon trail every 2 ticks AFTER 1.6s grace period
       if (t >= 1.6 && tickNum % 2 === 0 && s.y < 0.72) {
         b.ore.push({ x: s.x, z: s.z, index: p.id + tickNum * 16 });
-        if (b.ore.length > 860) b.ore.shift();
+        if (b.ore.length > tronTrailLimit) b.ore.shift();
       }
 
-      if (Math.abs(s.x) > 14.8 || Math.abs(s.z) > 14.8) {
+      if (Math.abs(s.x) > tronHalf - 0.2 || Math.abs(s.z) > tronHalf - 0.2) {
         crash();
       } else if (t >= 1.6 && s.y < 0.88 && s.guard<=0) {
         for (let k = 0; k < b.ore.length; k++) {
@@ -1103,7 +1131,7 @@ export function simulateChaos<P extends Driver>(
 
       if (dash && p.cool <= 0) {
         p.cool = 1.3;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       if (jump && s.y <= 0.7) s.vy = 9.0;
       s.vy -= 23 * dt;
@@ -1167,11 +1195,16 @@ export function simulateChaos<P extends Driver>(
       let shove = p.taps.has("KeyF");
 
       const seg = Math.floor(-s.z / 3);
+      const grounded = !s.fall && s.vy === 0 && s.y === 0.68 && bridgeSolid(seed, s.x, s.z);
       if (p.bot) {
         v = 1;
         const curGap = bridgeGap(seed, seg);
         const nextGap = bridgeGap(seed, seg + 1);
-        const activeGap = curGap || nextGap;
+        const remaining = (seg+1)*3 + s.z;
+        const toAxe = Math.ceil(-s.z/18)*18+s.z;
+        const needsJump = remaining < 1.3 && nextGap && !bridgeSolid(seed,s.x,s.z-1.4);
+        if (needsJump || (seg >= 4 && toAxe > 2.2 && toAxe < 2.65)) jump = true;
+        const activeGap = s.y > 0.7 || jump ? bridgeGap(seed, Math.floor((-s.z+2.6)/3)) : curGap || nextGap;
         const goalX =
           activeGap === 1
             ? 1.75
@@ -1181,23 +1214,32 @@ export function simulateChaos<P extends Driver>(
                 ? (p.id % 2 ? 1.9 : -1.9)
                 : Math.sin(p.id + t) * 0.7;
         h = clamp((goalX - s.x) * 2.4, 1);
-        if (activeGap === 3 && Math.abs(s.x) < 1.25 && s.y <= 0.75) jump = true;
+        if ((bridgeFeature(seg+1) === "beam" && remaining < 1.2) ||
+            bridgeFeature(seg) === "beam" && remaining > 1.5) jump = true;
       }
 
-      if (dash && p.cool <= 0) {
+      if (dash && !s.fall && p.cool <= 0) {
         p.cool = 1.4;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
-      if (jump && s.y <= 0.72) s.vy = 9.0;
+      if (grounded && bridgeFeature(seg) === "boost" && Math.abs(s.x) < 1.25)
+        s.delay = Math.max(s.delay, 0.38);
+      if (jump && grounded) s.vy = 9.0;
       s.vy -= 24 * dt;
       s.y += s.vy * dt;
 
       const spd = s.delay > 0 ? 10.8 : 6.9;
       s.x += (h * 5.8 + (seg >= 2 ? wind : 0)) * dt;
-      s.z = Math.min(4.5, s.z - v * spd * dt);
+      if (!s.fall) s.z = Math.min(4.5, s.z - v * spd * dt);
+      const nextSeg = Math.floor(-s.z / 3);
+      if (bridgeFeature(nextSeg) === "beam" && s.y < 1.5 && s.y >= 0.67 &&
+          Math.abs(s.z + nextSeg*3 + 1.5) < 0.36) {
+        s.z = -nextSeg*3 - 1.5 + (v >= 0 ? 0.37 : -0.37);
+        s.delay = 0;
+      }
       if (h || v) s.angle = Math.atan2(h, -v);
 
-      if (shove && s.clock <= 0 && t > 1.0) {
+      if (shove && !s.fall && s.clock <= 0 && t > 1.0) {
         s.clock = 0.85;
         for (const q of players) {
           if (q === p) continue;
@@ -1214,36 +1256,33 @@ export function simulateChaos<P extends Driver>(
       const pIdx = Math.round(-s.z / 18);
       if (pIdx >= 1 && pIdx <= 9 && Math.abs(-s.z - pIdx * 18) < 0.75) {
         const px = pendulumX(seed, pIdx, t);
-        if (Math.abs(s.x - px) < 0.92 && s.y < 2.2) {
+        if (!s.fall && s.guard <= 0 && Math.abs(s.x - px) < 0.92 && s.y < 2.2) {
           s.x += (s.x >= px ? 1 : -1) * 2.0;
           fx({ x: s.x, y: s.y, z: s.z }, 0xff4400);
         }
       }
 
-      const gapType = bridgeGap(seed, seg);
-      const overHole =
-        Math.abs(s.x) > 3.15 ||
-        (gapType === 1 && s.x < 0.08) ||
-        (gapType === 2 && s.x > -0.08) ||
-        (gapType === 3 && Math.abs(s.x) < 1.12);
-
-      if (!overHole && s.y <= 0.68 && s.y > -0.45) {
-        s.y = 0.68;
-        s.vy = 0;
+      if (!s.fall && s.y <= 0.68) {
+        if (bridgeSolid(seed, s.x, s.z)) {
+          s.y = 0.68;
+          s.vy = 0;
+        } else s.fall = true;
       }
       if (s.y < -3.5) {
         s.hp--;
         fx({ x: s.x, y: -2, z: s.z }, 0xff4400);
         if (s.hp > 0) {
           // Respawn cleanly 2 segments back on safe ground
-          s.x = 0;
           s.z = Math.min(2, s.z + 6);
+          s.x = bridgePlanks(seed, Math.floor(-s.z / 3))[0][0];
+          s.fall = false;
+          s.delay = 0;
           s.y = 1.4;
           s.vy = 0;
           s.guard = 1.2;
         }
       }
-      if (-s.z >= 165) {
+      if (!s.fall && -s.z >= 165) {
         p.finishTime = t;
         fx({ x: s.x, y: 1.5, z: s.z }, 0x33ffee);
       }
@@ -1253,7 +1292,8 @@ export function simulateChaos<P extends Driver>(
     return players.filter((p) => p.sim.hp <= 0);
   }
 
-  // gladiator
+  // Resolve stances before hits so a same-tick parry works in either player order.
+  const attacks: P[] = [];
   const { up: spikesUp } = gladiatorSpikes(t);
   for (const p of players) {
     const s = p.sim;
@@ -1262,6 +1302,7 @@ export function simulateChaos<P extends Driver>(
     s.charge -= dt;
     s.clock -= dt;
     s.origin -= dt;
+    s.progress = Math.max(0, s.progress - dt);
     p.stun -= dt;
     p.cool -= dt;
     let h = held(p, "KeyD", "ArrowRight") - held(p, "KeyA", "ArrowLeft");
@@ -1288,50 +1329,34 @@ export function simulateChaos<P extends Driver>(
       }
     }
 
-    if (parry && s.clock <= 0 && p.stun <= 0) {
+    if (parry && s.progress <= 0 && s.clock <= 0 && p.stun <= 0) {
       s.charge = 0.38;
       s.clock = 1.25;
     }
     if (dash && p.cool <= 0 && p.stun <= 0) {
       p.cool = 1.25;
-      s.origin = 0.13;
+      s.origin = 0.17;
     }
 
     const len = Math.max(1, Math.hypot(h, v));
     const spd = p.stun > 0 ? 0.5 : s.charge > 0 ? 2.6 : s.origin > 0 ? 10.8 : 6.1;
-    s.x += (h / len) * spd * dt;
-    s.z -= (v / len) * spd * dt;
+    // Keep vertical velocity at zero so an impact cannot trigger jump audio.
+    const recoilZ = s.levels[0] ?? 0;
+    s.x += ((h / len) * spd + s.vx) * dt;
+    s.z += (-(v / len) * spd + recoilZ) * dt;
+    s.vx *= 0.88;
+    s.levels[0] = recoilZ * 0.88;
     const r = Math.hypot(s.x, s.z);
     if (r > 7.8) {
       s.x = (s.x / r) * 7.8;
       s.z = (s.z / r) * 7.8;
     }
-    if ((h || v) && p.stun <= 0) s.angle = Math.atan2(h, -v);
-
-    if (t > 0.8 && slash && s.delay <= 0 && p.stun <= 0) {
-      s.delay = 0.52;
-      s.progress = 0.18; // sword visual arc timer
-      for (const q of players) {
-        if (q === p || q.sim.hp <= 0) continue;
-        const dx = q.sim.x - s.x,
-          dz = q.sim.z - s.z,
-          d = Math.hypot(dx, dz);
-        if (d < 2.2 && d > 0.01) {
-          if (q.sim.charge > 0) {
-            p.stun = 0.95;
-            fx({ x: q.sim.x, y: 1.2, z: q.sim.z }, 0x33ffee);
-          } else if (q.sim.guard <= 0) {
-            q.sim.hp--;
-            q.sim.guard = 0.95;
-            q.sim.x = clamp(q.sim.x + (dx / d) * 1.4, 7.6);
-            q.sim.z = clamp(q.sim.z + (dz / d) * 1.4, 7.6);
-            s.points++;
-            fx({ x: q.sim.x, y: 1.1, z: q.sim.z }, 0xff4400);
-          }
-        }
-      }
+    if ((h || v) && p.stun <= 0 && !s.progress) s.angle = Math.atan2(h, -v);
+    if (t > 0.8 && slash && s.delay <= 0 && p.stun <= 0 && s.charge <= 0) {
+      s.delay = 0.48;
+      s.progress = sword.duration;
+      attacks.push(p);
     }
-    if (s.progress > 0) s.progress = Math.max(0, s.progress - dt);
 
     if (t >= 1.5 && spikesUp && r > 4.6 && r < 6.4 && s.guard <= 0) {
       s.hp--;
@@ -1339,7 +1364,36 @@ export function simulateChaos<P extends Driver>(
       fx({ x: s.x, y: 0.7, z: s.z }, 0xff4400);
     }
     p.face = s.angle;
-    p.metric = -s.hp * 100 - s.points;
   }
+  for (const p of attacks) {
+    const s = p.sim;
+    if (s.hp <= 0 || p.stun > 0) continue;
+    for (const q of players) {
+      const target = q.sim;
+      if (q === p || target.hp <= 0) continue;
+      const dx = target.x - s.x, dz = target.z - s.z;
+      const d = Math.hypot(dx, dz);
+      if (d > sword.reach || d < 0.001 ||
+          dx * Math.sin(s.angle) + dz * Math.cos(s.angle) < d * Math.cos(sword.halfArc)) continue;
+      if (target.charge > 0) {
+        p.stun = 0.95;
+        s.progress = 0;
+        s.vx = -dx / d * 10;
+        s.levels[0] = -dz / d * 10;
+        target.clock = 1.25 + sword.flash;
+        target.delay = 0;
+        fx({ x: target.x, y: 1.2, z: target.z }, 0x33ffee);
+        break;
+      }
+      if (target.guard > 0) continue;
+      target.hp--;
+      target.guard = 0.95;
+      target.vx = dx / d * 12;
+      target.levels[0] = dz / d * 12;
+      s.points++;
+      fx({ x: target.x, y: 1.1, z: target.z }, 0xff4400);
+    }
+  }
+  for (const p of players) p.metric = -p.sim.hp * 100 - p.sim.points;
   return players.filter((p) => p.sim.hp <= 0);
 }

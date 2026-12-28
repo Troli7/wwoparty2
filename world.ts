@@ -1343,7 +1343,7 @@ function special(m?: Match) {
     });
   }
 }
-import { scale, field, pillars, light, crypt, ripple } from "./rules";
+import { scale, field, pillars, beachDecks, light, crypt, ripple } from "./rules";
 castle.children.forEach((o) => {
   if (o === walls || o instanceof T.Mesh) o.scale.set(scale, 1, scale);
 });
@@ -1379,6 +1379,19 @@ for (const [x, z] of pillars) {
       0.25,
       0.32,
     );
+}
+const rampAngle = Math.atan2(1.86, 2.4);
+for (const { x, z, rampDir } of beachDecks) {
+  // Elevated 2nd-floor wooden deck
+  box(cover, 0x7d5736, x, 1.72, z, 2.8, 0.28, 2.6);
+  box(cover, 0x9e7144, x, 1.87, z, 2.62, 0.04, 2.42);
+  // Corner support posts
+  for (const dx of [-1.2, 1.2])
+    for (const dz of [-1.1, 1.1])
+      box(cover, 0x4c3522, x + dx, 0.86, z + dz, 0.22, 1.72, 0.22);
+  // Sloped ramp up to the 2nd floor
+  const ramp = box(cover, 0x875f39, x + rampDir * 2.6, 0.85, z, 3.04, 0.22, 1.7);
+  ramp.rotation.z = -rampDir * rampAngle;
 }
 bake(cover);
 const dusk = new T.Color(0x485163),

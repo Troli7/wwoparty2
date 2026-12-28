@@ -21,10 +21,6 @@ export const partyRules = {
     "Ucieczka przed Głazem",
     "Za tobą toczy się kolosalny głaz! Biegnij korytarzem świątyni, przeskakuj kłody (Spacja), unikaj strzał i spowalniaj rywali (LPM)!",
   ],
-  whack: [
-    "Kretowisko Skarbów",
-    "W ogrodzie o zmierzchu wyskakują złote (+2), diamentowe (+4) i wybuchowe krety! Uderz młotem (LPM / Spacja), zanim rywal sprzątnie skarb!",
-  ],
   pendulum: [
     "Zegar Zagłady",
     "Walcz na tarczy wielkiego zegara! Przeskakuj długą i krótką wskazówkę (Spacja), unikaj spadających kół zębatych i spychaj rywali (LPM). 3 życia.",
@@ -39,7 +35,7 @@ export const partyRules = {
   ],
   balloon: [
     "Walka Balonów",
-    "Pilotuj podniebny ślizgacz z trzema balonami! Strzelaj lotkami (LPM) lub taranuj rywali z boku (Shift), by przebić ich balony!",
+    "Pilotuj podniebny ślizgacz z trzema balonami! Przebijaj balony lotkami (LPM), unikaj ostrzału zrywem (Shift) i chowaj się za filarami!",
   ],
   maze: [
     "Labirynt Minotaura",
@@ -56,7 +52,6 @@ export const partyTimes: Record<PartyGame, number> = {
   spotlight: 55,
   roulette: 52,
   boulder: 52,
-  whack: 50,
   pendulum: 52,
   crates: 52,
   fishing: 50,
@@ -89,11 +84,6 @@ export const partyControls: Record<PartyGame, [string, string][]> = {
     ["LPM", "Szturchnięcie"],
     ["Shift", "Zryw"],
   ],
-  whack: [
-    ["WASD", "Bieg"],
-    ["LPM / Spacja", "Uderzenie młotem"],
-    ["Shift", "Zryw"],
-  ],
   pendulum: [
     ["WASD", "Ruch"],
     ["Spacja", "Skok nad wskazówką"],
@@ -111,7 +101,7 @@ export const partyControls: Record<PartyGame, [string, string][]> = {
   balloon: [
     ["WASD", "Lot ślizgaczem"],
     ["LPM", "Lotka"],
-    ["Shift", "Szybki zwrot"],
+    ["Shift", "Unik"],
   ],
   maze: [
     ["WASD", "Bieg"],
@@ -125,14 +115,13 @@ export const partyTips: Record<PartyGame, string> = {
   smuggle:"Worek mieści 4 kryształy. Dostawa pełnego worka daje dodatkowe 2 pkt. Niezłożony ładunek przepada.",
   seesaw: "Im więcej osób stanie na jednej stronie, tym szybciej zsuwa się cała kładka!",
   spotlight: "Złote skrzynie dają cień, ale uważaj — 1,85 sekundy w świetle reflektora eliminuje z gry.",
-  roulette: "Masz 2,4 s na ucieczkę z czerwonych stref. Uważaj na pchnięcia na krawędzi!",
+  roulette: "Najpierw otwierają się 3 płyty, potem 4. Ostrzeżenia są coraz krótsze. Uciekaj na zielone!",
   boulder: "Tempo głazu szybko rośnie. Skacz nad kłodami i nie daj się przyblokować!",
-  whack: "Czerwone krety z kolcami wybuchają — omijaj je, a poluj na niebieskie diamentowe (+4)!",
   pendulum: "Długa wskazówka idzie zgodnie z zegarem, krótka przeciwnie. Po 20 s spadają dwa koła zębate naraz!",
   crates: "Wskakuj na ułożone skrzynie, żeby zgarnąć wiszące wysoko złote gwiazdy (+3 pkt).",
   fishing: "Ustaw spławik tuż przed płynącą rybą i naciśnij Spację lub LPM, zanim zrobi to rywal!",
-  balloon: "Każdy gracz ma 3 balony. Strzelaj lotkami (LPM) albo taranuj rywali zrywem (Shift)!",
-  maze: "Bramy przesuwają się co 6 sekund. Minotaur przyspiesza i ściga najbliższego gracza!",
+  balloon: "Filary zatrzymują lotki. LPM przebija balony, a Shift służy wyłącznie do uniku.",
+  maze: "Po 8,5 s pościgu Minotaur odpoczywa przez 2 s. Gdy świeci złoty krąg, możesz bezpiecznie przebiec obok!",
 };
 
 export const spotlightCrates = [
@@ -141,6 +130,17 @@ export const spotlightCrates = [
   [-4.8, 3.4],
   [4.8, 3.4],
   [0, 0],
+];
+
+export const seaArena = { x: 16, z: 12, whirlpool: 2.2 };
+export const balloonArena = { x: 15, z: 11 };
+export const balloonCover = [
+  { x: 0, z: 0, r: 1.65 },
+  ...[-1, 1].flatMap(side => [
+    { x: side * 9, z: 0, r: 1.25 },
+    { x: side * 4.8, z: -5.2, r: 1.45 },
+    { x: side * 4.8, z: 5.2, r: 1.45 },
+  ]),
 ];
 
 export const mazeWalls = [
@@ -161,9 +161,29 @@ export function molePos(idx: number) {
 }
 
 export function rouletteZones(seed: number, round: number) {
-  const a = Math.floor(roll(seed + 11, round) * 6);
-  const b = (a + 1 + Math.floor(roll(seed + 29, round) * 4)) % 6;
-  return [a, b];
+  const zones = [0, 1, 2, 3, 4, 5];
+  for (let i = 5; i > 0; i--) {
+    const j = Math.floor(roll(seed + 11 * i, round) * (i + 1));
+    [zones[i], zones[j]] = [zones[j], zones[i]];
+  }
+  return zones.slice(0, round < 4 ? 3 : 4);
+}
+
+export function rouletteState(seed: number, t: number) {
+  let round = 0, elapsed = Math.max(0, t);
+  let warning = 4.5;
+  // One second open, then half a second with the whole floor restored.
+  while (elapsed >= warning + 1.5) {
+    elapsed -= warning + 1.5;
+    warning = Math.max(1.35, 2.55 - ++round * .1);
+  }
+  const phase = elapsed / warning;
+  const dropped = phase >= 1 && elapsed < warning + 1;
+  return { round, phase, dropped, bad: rouletteZones(seed, round) };
+}
+
+function rouletteZone(x: number, z: number) {
+  return (z < 0 ? 0 : 3) + (x < -3 ? 0 : x > 3 ? 2 : 1);
 }
 
 export function zoneCenter(idx: number) {
@@ -224,7 +244,8 @@ export function initPartyBoard(seed: number, g: PartyGame) {
     for(let i=0;i<count;i++){
       const a=i*2*Math.PI/count;
       const r=i%2?.62:1;
-      b.ore.push({x:7*r*Math.sin(a),z:5*r*Math.cos(a),index:0});
+      const x=g==="corsairs"?seaArena.x*.74:7, z=g==="corsairs"?seaArena.z*.74:5;
+      b.ore.push({x:x*r*Math.sin(a),z:z*r*Math.cos(a),index:0});
     }
   }else if (g === "seesaw") {
     // tiles: [tiltX*1000, tiltZ*1000]
@@ -235,9 +256,6 @@ export function initPartyBoard(seed: number, g: PartyGame) {
       const a = (i * Math.PI * 2) / 4 + 0.4;
       b.ore.push({ x: Math.cos(a) * 6.8, z: Math.sin(a) * 4.8, index: i });
     }
-  } else if (g === "whack") {
-    // tiles[0..8]: mole state (0=empty, 1=gold, 2=diamond, 3=bomb), tiles[9..17]: ticksLeft
-    b.tiles = Array(18).fill(0);
   } else if (g === "crates") {
     // tiles[0..24]: height of each 5x5 cell (0..3), tiles[25]: warning cell (-1 or 0..24), tiles[26]: warnTicks, ore[0]: star pos
     b.tiles = Array(27).fill(0);
@@ -255,8 +273,8 @@ export function initPartyBoard(seed: number, g: PartyGame) {
       });
     }
   } else if (g === "maze") {
-    // tiles[0..1]: minotaur x*100, z*100; tiles[2]: gateState (0/1)
-    b.tiles = [0, 0, 0];
+    // tiles[0..1]: minotaur x*100, z*100; tiles[2]: gateState, tiles[3]: resting
+    b.tiles = [0, 0, 0, 0];
     for (let i = 0; i < 5; i++) {
       const spots = [
         [-7.8, -5.2],
@@ -291,7 +309,7 @@ export function spawnParty(g: PartyGame, s: Driver["sim"], i: number, n: number)
   s.levels = [];
 
   if(g==="corsairs"){
-    s.x=8.2*Math.sin(a);s.z=5.8*Math.cos(a);s.hp=5;
+    s.x=(seaArena.x-1.6)*Math.sin(a);s.z=(seaArena.z-1.6)*Math.cos(a);s.hp=5;
   }else if (g === "seesaw") {
     s.x = 3.6 * Math.sin(a);
     s.z = 3.6 * Math.cos(a);
@@ -323,10 +341,6 @@ export function spawnParty(g: PartyGame, s: Driver["sim"], i: number, n: number)
     s.z = -1.5;
     s.angle = Math.PI;
     s.hp = 1;
-  } else if (g === "whack") {
-    s.x = 6.2 * Math.sin(a);
-    s.z = 4.8 * Math.cos(a);
-    s.hp = 10;
   } else if (g === "pendulum") {
     s.x = 5.0 * Math.sin(a);
     s.z = 5.0 * Math.cos(a);
@@ -343,8 +357,8 @@ export function spawnParty(g: PartyGame, s: Driver["sim"], i: number, n: number)
     s.z = (i < cols ? -2.2 : 2.2);
     s.hp = 10;
   } else if (g === "balloon") {
-    s.x = 6.5 * Math.sin(a);
-    s.z = 5.0 * Math.cos(a);
+    s.x = (balloonArena.x - 1) * Math.sin(a);
+    s.z = (balloonArena.z - 1) * Math.cos(a);
     s.hp = 3; // 3 balloons!
     s.y = 0.6;
   } else if (g === "maze") {
@@ -411,19 +425,19 @@ export function simulateParty<P extends Driver>(
         dash=near>6 && Math.abs(turn)<.4;
       }
       if(p.stun>0)continue;
-      if(dash&&p.cool<=0){p.cool=2.3;s.delay=.19;}
+      if(dash&&p.cool<=0){p.cool=2.3;s.delay=.25;}
       if(sea){
         s.angle-=h*dt*2.85;
         s.vx+=((s.delay>0?10:v>0?5.4:v<0?0:1.1)-s.vx)*dt*4;
         const x=Math.sin(s.angle),z=Math.cos(s.angle),r=Math.hypot(s.x,s.z);
-        s.x=clamp(s.x+(x*s.vx-s.z*.19)*dt,9.4);
-        s.z=clamp(s.z+(z*s.vx+s.x*.19)*dt,6.8);
-        if(r<1.6 && s.guard<=0){
+        s.x=clamp(s.x+(x*s.vx-s.z*.13)*dt,seaArena.x);
+        s.z=clamp(s.z+(z*s.vx+s.x*.13)*dt,seaArena.z);
+        if(r<seaArena.whirlpool && s.guard<=0){
           s.hp--;s.guard=1.6;s.vx=-6;fx({x:s.x,y:.6,z:s.z},0x39dfef);
         }
         if(fire&&s.clock<=0&&t>1){
           s.clock=.88;s.vx-=2.7;
-          shots.push({owner:p.id,x:s.x,z:s.z,dx:x*14,dz:z*14,ttl:1.45});
+          shots.push({owner:p.id,x:s.x,z:s.z,dx:x*14,dz:z*14,ttl:2.4});
           fx({x:s.x+x,y:.8,z:s.z+z},0xffae38);
         }
       }else{
@@ -456,9 +470,11 @@ export function simulateParty<P extends Driver>(
       const a=players[i].sim,c=players[j].sim;
       const dx=a.x-c.x,dz=a.z-c.z,d=Math.hypot(dx,dz);
       if(d<1.6){
-        const scale=(1.6-d)*.5/(d||1),x=d?dx*scale:.8,z=dz*scale;
-        a.x=clamp(a.x+x,9.4);c.x=clamp(c.x-x,9.4);
-        a.z=clamp(a.z+z,6.8);c.z=clamp(c.z-z,6.8);
+        // A boosted ship absorbs the correction instead of pushing its neighbour.
+        const share = (a.delay>0)===(c.delay>0) ? .5 : a.delay>0 ? 1 : 0;
+        const x=d?dx*(1.6-d)/d:1.6, z=d?dz*(1.6-d)/d:0;
+        a.x=clamp(a.x+x*share,seaArena.x);c.x=clamp(c.x-x*(1-share),seaArena.x);
+        a.z=clamp(a.z+z*share,seaArena.z);c.z=clamp(c.z-z*(1-share),seaArena.z);
       }
     }
     for(let i=shots.length-1;i>=0;i--){
@@ -470,7 +486,7 @@ export function simulateParty<P extends Driver>(
         if(owner)owner.sim.points++;
         fx({x:sh.x,y:.7,z:sh.z},0xff6838);
       }
-      if(q||sh.ttl<=0||Math.abs(sh.x)>10||Math.abs(sh.z)>7.5)shots.splice(i,1);
+      if(q||sh.ttl<=0||Math.abs(sh.x)>seaArena.x+1||Math.abs(sh.z)>seaArena.z+1)shots.splice(i,1);
     }
     for(const p of players)p.metric=-p.sim.points-(sea?p.sim.hp*100:0);
     return players.filter(p=>p.sim.hp<=0);
@@ -513,7 +529,7 @@ export function simulateParty<P extends Driver>(
 
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.4;
-        s.delay = 0.13;
+        s.delay = 0.18;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = p.stun > 0 ? 1.5 : s.delay > 0 ? 9.8 : 5.6;
@@ -595,7 +611,7 @@ export function simulateParty<P extends Driver>(
 
       if (dash && p.cool <= 0) {
         p.cool = 1.45;
-        s.delay = 0.13;
+        s.delay = 0.18;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = s.delay > 0 ? 9.8 : 5.8;
@@ -653,12 +669,7 @@ export function simulateParty<P extends Driver>(
   }
 
   if (game === "roulette") {
-    const cycle = 4.6;
-    const round = Math.floor(t / cycle);
-    const phase = (t % cycle) / cycle; // 0..0.52 warn (2.4s!), 0.52..0.82 open trapdoor, 0.82..1.0 close
-    const bad = rouletteZones(seed, round);
-    const dropped = t > 1.2 && phase > 0.52 && phase < 0.84;
-
+    const { round, phase, bad, dropped } = rouletteState(seed, t);
     for (const p of players) {
       const s = p.sim;
       s.delay -= dt;
@@ -669,17 +680,15 @@ export function simulateParty<P extends Driver>(
       let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
       let shove = p.taps.has("KeyF");
 
-      const myCol = s.x < -3 ? 0 : s.x > 3 ? 2 : 1;
-      const myRow = s.z < 0 ? 0 : 1;
-      const myZone = myRow * 3 + myCol;
+      const myZone = rouletteZone(s.x, s.z);
 
       if (p.bot) {
-        if (bad.includes(myZone)) {
+        if ((phase < 1 || dropped) && bad.includes(myZone)) {
           const safeZone = [0, 1, 2, 3, 4, 5].find((z) => !bad.includes(z)) ?? 0;
           const c = zoneCenter(safeZone);
           h = c.x - s.x;
           v = -(c.z - s.z);
-          dash = phase > 0.35;
+          dash = phase > 0.55;
         } else {
           const c = zoneCenter(myZone);
           h = c.x + Math.sin(t + p.id) * 1.1 - s.x;
@@ -689,7 +698,7 @@ export function simulateParty<P extends Driver>(
 
       if (dash && p.cool <= 0) {
         p.cool = 1.4;
-        s.delay = 0.13;
+        s.delay = 0.18;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = s.delay > 0 ? 10.2 : 6.0;
@@ -712,7 +721,7 @@ export function simulateParty<P extends Driver>(
         }
       }
 
-      if (dropped && bad.includes(myZone) && s.origin!==round+1) {
+      if (dropped && bad.includes(rouletteZone(s.x, s.z)) && s.origin!==round+1) {
         s.origin=round+1;
         s.hp--;
         if(s.hp){
@@ -760,7 +769,7 @@ export function simulateParty<P extends Driver>(
       }
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.5;
-        s.delay = 0.14;
+        s.delay = 0.19;
       }
       if (jump && s.y <= 0.72 && p.stun <= 0) s.vy = 9.0;
       s.vy -= 23 * dt;
@@ -811,103 +820,6 @@ export function simulateParty<P extends Driver>(
       p.metric = p.finishTime || 100 + Math.max(0, 175 + s.z);
     }
     return players.filter((p) => p.sim.hp <= 0);
-  }
-
-  if (game === "whack") {
-    // Update 9 mole burrows (readable 1.9s lifetime!)
-    for (let i = 0; i < 9; i++) {
-      if (b.tiles[9 + i] > 0) {
-        b.tiles[9 + i]--;
-        if (b.tiles[9 + i] === 0) b.tiles[i] = 0;
-      }
-    }
-    const activeMoles = b.tiles.slice(0, 9).filter((v) => v > 0).length;
-    if (activeMoles < 5 && Math.floor(t * 60) % 16 === 0) {
-      const slot = Math.floor(roll(seed + Math.floor(t * 10), activeMoles + 7) * 9);
-      if (b.tiles[slot] === 0) {
-        const r = roll(seed + slot, Math.floor(t * 17));
-        b.tiles[slot] = r < 0.25 ? 3 : r < 0.5 ? 2 : 1; // 1=gold, 2=diamond, 3=bomb
-        b.tiles[9 + slot] = 78; // ~1.3s
-      }
-    }
-
-    for (const p of players) {
-      const s = p.sim;
-      s.delay -= dt;
-      s.clock -= dt;
-      p.stun -= dt;
-      p.cool -= dt;
-      let h = held(p, "KeyD", "ArrowRight") - held(p, "KeyA", "ArrowLeft");
-      let v = held(p, "KeyW", "ArrowUp") - held(p, "KeyS", "ArrowDown");
-      let slam = p.taps.has("KeyF") || p.taps.has("Space");
-      let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
-
-      if (p.bot) {
-        let bestIdx = -1,
-          bestScore = -999;
-        for (let k = 0; k < 9; k++) {
-          if (b.tiles[k] === 1 || b.tiles[k] === 2) {
-            const mp = molePos(k);
-            const sc = b.tiles[k] * 5 - Math.hypot(mp.x - s.x, mp.z - s.z);
-            if (sc > bestScore) {
-              bestScore = sc;
-              bestIdx = k;
-            }
-          }
-        }
-        if (bestIdx >= 0) {
-          const mp = molePos(bestIdx);
-          h = mp.x - s.x;
-          v = -(mp.z - s.z);
-          slam = Math.hypot(h, v) < 1.65;
-        }
-      }
-
-      if (dash && p.cool <= 0 && p.stun <= 0) {
-        p.cool = 1.3;
-        s.delay = 0.13;
-      }
-      const len = Math.max(1, Math.hypot(h, v));
-      const spd = p.stun > 0 ? 1.0 : s.delay > 0 ? 10.2 : 6.4;
-      s.x = clamp(s.x + (h / len) * spd * dt, 8.8);
-      s.z = clamp(s.z - (v / len) * spd * dt, 6.6);
-      if (h || v) s.angle = Math.atan2(h, -v);
-
-      if (slam && s.clock <= 0 && p.stun <= 0) {
-        s.clock = 0.38;
-        s.progress = 0.18;
-        for (let k = 0; k < 9; k++) {
-          if (b.tiles[k] === 0) continue;
-          const mp = molePos(k);
-          if (Math.hypot(mp.x - s.x, mp.z - s.z) < 1.75) {
-            const kind = b.tiles[k];
-            b.tiles[k] = 0;
-            b.tiles[9 + k] = 0;
-            if (kind === 3) {
-              s.points = Math.max(0, s.points - 2);
-              p.stun = 0.7;
-              fx({ x: mp.x, y: 0.9, z: mp.z }, 0xff4400);
-            } else {
-              s.points += kind === 2 ? 4 : 2;
-              fx({ x: mp.x, y: 0.9, z: mp.z }, kind === 2 ? 0x33ffee : 0xffdc42);
-            }
-            break;
-          }
-        }
-        // Bonk nearby rival
-        for (const q of players) {
-          if (q === p || q.stun > 0) continue;
-          if (Math.hypot(q.sim.x - s.x, q.sim.z - s.z) < 1.65) {
-            q.stun = 0.45;
-            fx({ x: q.sim.x, y: 1.1, z: q.sim.z }, 0xffc900);
-          }
-        }
-      }
-      if (s.progress > 0) s.progress = Math.max(0, s.progress - dt);
-      p.face = s.angle;
-      p.metric = -s.points;
-    }
-    return [];
   }
 
   if (game === "pendulum") {
@@ -1191,18 +1103,39 @@ export function simulateParty<P extends Driver>(
         if (q) {
           h = q.sim.x - s.x;
           v = -(q.sim.z - s.z);
-          fire = Math.hypot(h, v) < 7.0 && s.delay <= 0;
+          const distance = Math.hypot(h, v);
+          fire = distance < 13 && s.delay <= 0;
+          for (const { x, z, r } of balloonCover) {
+            const dx = x - s.x, dz = z - s.z;
+            const along = (dx * h - dz * v) / distance;
+            const side = (dx * v + dz * h) / distance;
+            if (along > 0 && along < distance && Math.abs(side) < r + .8) {
+              fire = false;
+              if (along < r + 2.5) {
+                const turn = side > 0 ? -1 : 1;
+                [h, v] = [h * .4 + turn * v, v * .4 - turn * h];
+                break;
+              }
+            }
+          }
         }
       }
 
       if (dash && p.cool <= 0) {
         p.cool = 1.4;
-        s.clock = 0.16;
+        s.clock = 0.21;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = s.clock > 0 ? 9.8 : 5.9;
-      s.x = clamp(s.x + (h / len) * spd * dt, 9.6);
-      s.z = clamp(s.z - (v / len) * spd * dt, 7.2);
+      s.x = clamp(s.x + (h / len) * spd * dt, balloonArena.x);
+      s.z = clamp(s.z - (v / len) * spd * dt, balloonArena.z);
+      for (const { x, z, r } of balloonCover) {
+        const dx = s.x - x, dz = s.z - z, d = Math.hypot(dx, dz);
+        if (d < r + .8) {
+          s.x = x + (d ? dx / d : 1) * (r + .8);
+          s.z = z + (d ? dz / d : 0) * (r + .8);
+        }
+      }
       if (h || v) s.angle = Math.atan2(h, -v);
 
       if (t > 1.2 && fire && s.delay <= 0) {
@@ -1213,26 +1146,8 @@ export function simulateParty<P extends Driver>(
           z: s.z + Math.cos(s.angle) * 0.7,
           dx: Math.sin(s.angle) * 16.5,
           dz: Math.cos(s.angle) * 16.5,
-          ttl: 0.78,
+          ttl: 1.15,
         });
-      }
-      if (t > 1.2 && s.clock > 0) {
-        for (const q of players) {
-          if (q === p || q.sim.hp <= 0 || q.sim.guard > 0) continue;
-          const dx = q.sim.x - s.x,
-            dz = q.sim.z - s.z,
-            d = Math.hypot(dx, dz);
-          if (d < 1.45 && d > 0.01) {
-            q.sim.hp--;
-            q.sim.guard = 1.4;
-            q.sim.x = clamp(q.sim.x + (dx / d) * 1.7, 9.5);
-            q.sim.z = clamp(q.sim.z + (dz / d) * 1.7, 7.1);
-            s.points++;
-            s.clock = 0;
-            fx({ x: q.sim.x, y: 1.4, z: q.sim.z }, 0xff4400);
-            break;
-          }
-        }
       }
       p.face = s.angle;
       p.metric = -s.hp * 100 - s.points;
@@ -1243,7 +1158,9 @@ export function simulateParty<P extends Driver>(
       sh.ttl -= dt;
       sh.x += sh.dx * dt;
       sh.z += sh.dz * dt;
-      if (sh.ttl <= 0 || Math.abs(sh.x) > 10.2 || Math.abs(sh.z) > 7.8) {
+      const blocked = balloonCover.some(({ x, z, r }) => Math.hypot(sh.x - x, sh.z - z) <= r + .16);
+      if (blocked) fx({ x: sh.x, y: .65, z: sh.z }, 0xffce52);
+      if (blocked || sh.ttl <= 0 || Math.abs(sh.x) > balloonArena.x + .8 || Math.abs(sh.z) > balloonArena.z + .8) {
         shots.splice(i, 1);
         continue;
       }
@@ -1269,6 +1186,8 @@ export function simulateParty<P extends Driver>(
   // maze (Labirynt Minotaura)
   const gateOpen = Math.floor(t / 6) % 2;
   b.tiles[2] = gateOpen;
+  const resting = (t - 1.5) % (8.5 + 2) >= 8.5;
+  b.tiles[3] = Number(resting);
   let mx = (b.tiles[0] ?? 0) / 100;
   let mz = (b.tiles[1] ?? 0) / 100;
   const targetP = players
@@ -1277,7 +1196,7 @@ export function simulateParty<P extends Driver>(
       (a, c) =>
         Math.hypot(a.sim.x - mx, a.sim.z - mz) - Math.hypot(c.sim.x - mx, c.sim.z - mz),
     )[0];
-  if (targetP && t > 1.5) {
+  if (!resting && targetP && t > 1.5) {
     const dx = targetP.sim.x - mx,
       dz = targetP.sim.z - mz,
       d = Math.max(0.01, Math.hypot(dx, dz));
@@ -1305,7 +1224,7 @@ export function simulateParty<P extends Driver>(
     let shove = p.taps.has("KeyF");
 
     if (p.bot) {
-      if (Math.hypot(s.x - mx, s.z - mz) < 3.2) {
+      if (!resting && Math.hypot(s.x - mx, s.z - mz) < 3.2) {
         h = s.x - mx;
         v = -(s.z - mz);
         dash = true;
@@ -1321,7 +1240,7 @@ export function simulateParty<P extends Driver>(
 
     if (dash && p.cool <= 0) {
       p.cool = 1.45;
-      s.delay = 0.14;
+      s.delay = 0.19;
     }
     const len = Math.max(1, Math.hypot(h, v));
     const spd = s.delay > 0 ? 10.2 : 5.9;
@@ -1372,7 +1291,7 @@ export function simulateParty<P extends Driver>(
       }
     }
 
-    if (t > 1.6 && s.guard <= 0 && Math.hypot(s.x - mx, s.z - mz) < 1.35) {
+    if (!resting && t > 1.6 && s.guard <= 0 && Math.hypot(s.x - mx, s.z - mz) < 1.35) {
       s.hp--;
       s.guard = 1.5;
       fx({ x: s.x, y: 1.1, z: s.z }, 0xff4400);

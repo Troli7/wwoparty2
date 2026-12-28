@@ -21,10 +21,6 @@ export const grandRules = {
     "Skarbiec Laserów",
     "Przez mroczny skarbiec suną ściany laserów! Przeskakuj niskie (Spacja), ślizgaj się pod wysokimi (Shift) i uciekaj w luki. 3 życia.",
   ],
-  goldrush: [
-    "Gorączka Złota",
-    "Z nieba spadają złote skrzynie (+3 pkt) i przeklęte czerwone bomby! Uderzaj rywali (LPM), by wytrącić im złoto i zgarnąć skarb!",
-  ],
   pinball: [
     "Młyn Kul",
     "Steampunkowa arena ze sprężystymi zderzakami i pędzącymi stalowymi kulami! Skacz nad kulami (Spacja) i spychaj rywali (LPM). 3 życia.",
@@ -55,7 +51,6 @@ export const grandTimes: Record<GrandGame, number> = {
   bumper: 55,
   hotfloor: 55,
   laser: 52,
-  goldrush: 52,
   pinball: 52,
   iceberg: 55,
   duel: 55,
@@ -85,11 +80,6 @@ export const grandControls: Record<GrandGame, [string, string][]> = {
     ["Spacja", "Skok nad niskim"],
     ["Shift", "Ślizg pod wysokim"],
     ["LPM", "Pchnięcie"],
-  ],
-  goldrush: [
-    ["WASD", "Bieg"],
-    ["LPM", "Cios / Kradzież"],
-    ["Shift", "Zryw"],
   ],
   pinball: [
     ["WASD", "Bieg"],
@@ -125,9 +115,8 @@ export const grandControls: Record<GrandGame, [string, string][]> = {
 export const grandTips: Record<GrandGame, string> = {
   cannon: "Czerwone wiązki przez sekundę wskazują tor kuli. Zejdź z linii ognia lub wepchnij w nią rywala!",
   bumper: "Zderzenia z dużą prędkością mocno odbijają! Zbieraj rozpęd i wybijaj rywali poza krawędź.",
-  hotfloor: "Zapamiętaj, które pasy świecą na turkusowo! Upadek w lawę cofa o 2 rzędy i zabiera życie.",
+  hotfloor: "Turkus wskazuje bezpieczną drogę, złote strzałki przyspieszają. Przeskocz gejzer, gdy pojawi się czerwony krąg!",
   laser: "Zwracaj uwagę na wysokość wiązki: czerwone przeskocz Spacją, fioletowe omiń ślizgiem Shift!",
-  goldrush: "Czerwone skrzynie wybuchają przy otwarciu lub uderzeniu! Poluj na złote skrzynie i uderzaj bogatych rywali.",
   pinball: "Z czasem pojawia się coraz więcej kul. Trzymaj się z dala od sprężystych słupków, gdy kula pędzi obok!",
   iceberg: "Białe tory na śniegu wskazują nadciągające kule śnieżne. Użyj turkusowych pasów przyspieszenia!",
   duel: "Po 6 strzałach przemieść się o 2,6 m i przeładuj. Przeskakuj pociski. Chowaj się za beczkami i wozem!",
@@ -151,13 +140,34 @@ export const pinballBumpers = [
   [4.2, 3.2],
 ];
 
-export function hotRowSafe(seed: number, row: number) {
-  if (row <= 1 || row >= 30) return 0b1111; // all 4 lanes safe at start & finish
-  const r = roll(seed + 41, row);
-  // 2 safe lanes out of 4
-  const a = Math.floor(r * 4);
-  const b = (a + 1 + Math.floor(roll(seed + 83, row) * 2)) % 4;
-  return (1 << a) | (1 << b);
+export function bumperArenaR(t: number) {
+  return Math.max(4.4, 8.6 - Math.max(0, t) * 0.08);
+}
+
+export const hotTile = { width: 2.1, depth: 3.2 };
+export const hotLaneX = (lane: number) => (lane-1.5)*hotTile.width;
+export const hotRowZ = (row: number) => -(row+0.5)*hotTile.depth;
+const laneAt = (x: number) => Math.max(0, Math.min(3, Math.floor(x/hotTile.width+2)));
+export function hotRowSafe(seed: number, row: number, t = 0) {
+  if (row <= 1 || row >= 30) return 0b1111;
+  // Shift only when all slabs have returned. Adjacent rows share a zigzag route.
+  const wave = Math.floor(t / hotCycle);
+  const step = (row + Math.floor(roll(seed, 41)*6) + wave) % 6;
+  const lane = Math.min(step, 6-step);
+  const primary = 1 << lane;
+  if (row % 7 === 4 || row % 7 === 5) return primary;
+  if (row % 7 === 0) return 15 ^ (1 << ((lane+2)%4));
+  return primary | (1 << ((lane + (roll(seed+83,row)<0.5 ? 1 : 2))%4));
+}
+
+const hotCycle = 2.05;
+export function hotFeature(seed: number, row: number, t: number) {
+  const mask = hotRowSafe(seed,row,t);
+  const { phase } = hotFloorState(t);
+  const boost = row > 1 && row < 30 && row%5 === 2 ? Math.log2(mask & -mask) : -1;
+  const vent = row > 2 && row < 30 && row%4 === 3 ? Math.log2((15^mask) & -(15^mask)) : -1;
+  return { mask, boost, vent, warning: phase >= 0.08 && phase < 0.43,
+    erupting: phase >= 0.43 && phase < 0.71 };
 }
 
 export function cannonTiming(t: number) {
@@ -169,9 +179,9 @@ export function cannonTiming(t: number) {
 }
 
 export function hotFloorState(t: number) {
-  const cycle = 2.05;
+  const cycle = hotCycle;
   const phase = (t % cycle) / cycle;
-  return { phase, warn: t > 1.5 && phase > 0.52 && phase <= 0.72, drop: t > 1.5 && phase > 0.72 };
+  return { phase, warn: phase > 0.52 && phase <= 0.72, drop: t > 1.5 && phase > 0.72 };
 }
 
 export function laserWallAt(seed: number, wave: number) {
@@ -211,15 +221,6 @@ export function initGrandBoard(seed: number, g: GrandGame) {
   if (g === "cannon") {
     // tiles: active cannon indices (up to 4) + telegraph phase
     b.tiles = [0, 0, 0, 0];
-  } else if (g === "goldrush") {
-    // ore: chests { x, z, index: 1=gold, 2=bomb, 3=droppedCoin }
-    for (let i = 0; i < 6; i++) {
-      b.ore.push({
-        x: (roll(seed + i, 1) - 0.5) * 15,
-        z: (roll(seed + i, 2) - 0.5) * 11,
-        index: i % 3 === 0 ? 2 : 1,
-      });
-    }
   } else if (g === "pinball") {
     // ore: balls { x, z, index: packed vx,vz } — store balls in shots instead!
     b.tiles = [0];
@@ -269,10 +270,6 @@ export function spawnGrand(g: GrandGame, s: Driver["sim"], i: number, n: number)
     s.z = i < cols ? 3.2 : 4.8;
     s.angle = Math.PI;
     s.hp = 3;
-  } else if (g === "goldrush") {
-    s.x = 6.2 * Math.sin(a);
-    s.z = 4.6 * Math.cos(a);
-    s.hp = 10;
   } else if (g === "pinball") {
     // Explicit safe spawns clear of pinballBumpers (±4.2, ±3.2)
     const spots = [
@@ -397,7 +394,7 @@ export function simulateGrand<P extends Driver>(
       }
       if (dash && p.cool <= 0) {
         p.cool = 1.3;
-        s.delay = 0.13;
+        s.delay = 0.18;
       }
       if (jump && s.y <= 0.72) s.vy = 9.0;
       s.vy -= 23 * dt;
@@ -456,7 +453,7 @@ export function simulateGrand<P extends Driver>(
   }
 
   if (game === "bumper") {
-    const arenaR = Math.min(8.6 * b.space, Math.max(4.4, 8.6 - t * 0.068) + 8.6 * Math.max(0, b.space - 1));
+    const arenaR = bumperArenaR(t);
     for (const p of players) {
       const s = p.sim;
       s.delay -= dt;
@@ -492,9 +489,9 @@ export function simulateGrand<P extends Driver>(
       }
       if (ram && p.cool <= 0 && t > 0.8) {
         p.cool = 1.65;
-        s.delay = 0.22;
-        s.vx += Math.sin(s.angle) * 9.5;
-        s.origin += Math.cos(s.angle) * 9.5;
+        s.delay = 0.25;
+        s.vx += Math.sin(s.angle) * 10.6;
+        s.origin += Math.cos(s.angle) * 10.6;
         fx({ x: s.x, y: 0.6, z: s.z }, 0x33ffee);
       }
       s.vx += (h * 7.2 - s.vx) * 0.085;
@@ -545,7 +542,7 @@ export function simulateGrand<P extends Driver>(
   }
 
   if (game === "hotfloor") {
-    const { drop: dropUnsafe } = hotFloorState(t);
+    const { phase, drop: dropUnsafe } = hotFloorState(t);
 
     for (const p of players) {
       const s = p.sim;
@@ -559,35 +556,42 @@ export function simulateGrand<P extends Driver>(
       let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
       let shove = p.taps.has("KeyF");
 
-      const row = Math.max(0, Math.floor(-s.z / 3.2));
+      const row = Math.floor(-s.z / hotTile.depth);
+      const here = hotFeature(seed, row, t);
+      const laneBefore = laneAt(s.x);
+      const grounded = !s.fall && s.y === 0.68 && !s.vy &&
+        (!dropUnsafe || !!(here.mask & (1 << laneBefore)));
+      if (grounded && here.boost === laneBefore) s.delay = Math.max(s.delay, 0.4);
       if (p.bot) {
-        const mask = hotRowSafe(seed, row + 1);
-        let bestLane = 1;
+        const mask = hotRowSafe(seed, row + 1, t);
+        let bestLane = Math.log2(mask & -mask);
+        if ((phase > 0.67 && phase < 0.72) ||
+            (here.vent === laneBefore && phase > 0.31 && here.warning)) jump = true;
         for (let l = 0; l < 4; l++) {
           if (mask & (1 << l)) {
-            if (Math.abs((l - 1.5) * 2.1 - s.x) < Math.abs((bestLane - 1.5) * 2.1 - s.x))
+            if (Math.abs(hotLaneX(l) - s.x) < Math.abs(hotLaneX(bestLane) - s.x))
               bestLane = l;
           }
         }
-        const goalX = (bestLane - 1.5) * 2.1;
+        const goalX = hotLaneX(bestLane);
         h = clamp((goalX - s.x) * 2.2, 1);
-        v = dropUnsafe && !(hotRowSafe(seed, row + 1) & (1 << Math.max(0, Math.min(3, Math.round(s.x / 2.1 + 1.5))))) ? 0.2 : 1;
+        v = dropUnsafe && !(mask & (1 << laneBefore)) ? 0.2 : 1;
       }
 
       if (dash && p.cool <= 0) {
         p.cool = 1.4;
-        s.delay = 0.13;
+        s.delay = 0.18;
       }
-      if (jump && s.y <= 0.72) s.vy = 9.0;
+      if (jump && grounded) s.vy = 9.0;
       s.vy -= 24 * dt;
       s.y += s.vy * dt;
 
       const spd = s.delay > 0 ? 10.6 : 6.4;
       s.x = clamp(s.x + h * 6.0 * dt, 4.1);
-      s.z = Math.min(4.2, s.z - v * spd * dt);
+      if (!s.fall) s.z = Math.min(4.2, s.z - v * spd * dt);
       if (h || v) s.angle = Math.atan2(h, -v);
 
-      if (shove && s.clock <= 0 && t > 1.0) {
+      if (shove && !s.fall && s.clock <= 0 && t > 1.0) {
         s.clock = 0.85;
         for (const q of players) {
           if (q === p) continue;
@@ -601,9 +605,13 @@ export function simulateGrand<P extends Driver>(
         }
       }
 
-      const lane = Math.max(0, Math.min(3, Math.round(s.x / 2.1 + 1.5)));
-      const isSafeTile = !dropUnsafe || !!(hotRowSafe(seed, row) & (1 << lane));
-      if (isSafeTile && s.y <= 0.68 && s.y > -0.45) {
+      const lane = laneAt(s.x);
+      const landedRow = Math.floor(-s.z / hotTile.depth);
+      const tile = hotFeature(seed, landedRow, t);
+      const onVent = tile.erupting && tile.vent === lane && s.y < 1.95 &&
+        Math.hypot(s.x-hotLaneX(lane), s.z-hotRowZ(landedRow)) < 0.93;
+      if (onVent || (s.y <= 0.68 && dropUnsafe && !(tile.mask & (1 << lane)))) s.fall = true;
+      if (!s.fall && s.y <= 0.68) {
         s.y = 0.68;
         s.vy = 0;
       }
@@ -611,8 +619,11 @@ export function simulateGrand<P extends Driver>(
         s.hp--;
         fx({ x: s.x, y: -1.5, z: s.z }, 0xff4400);
         if (s.hp > 0) {
-          s.x = 0;
-          s.z = Math.min(2.0, s.z + 6.4);
+          s.z = Math.min(2.0, s.z + 2*hotTile.depth);
+          const safe = hotRowSafe(seed, Math.floor(-s.z/hotTile.depth), t+0.26);
+          s.x = hotLaneX(Math.log2(safe & -safe));
+          s.fall = false;
+          s.delay = 0;
           s.y = 1.5;
           s.vy = 0;
         }
@@ -700,95 +711,6 @@ export function simulateGrand<P extends Driver>(
     return players.filter((p) => p.sim.hp <= 0);
   }
 
-  if (game === "goldrush") {
-    // Keep 7 chests/coins active on the cove
-    if (b.ore.length < Math.max(5, players.length - 1)) {
-      const idx = Math.floor(t * 10) + b.ore.length;
-      b.ore.push({
-        x: (roll(seed + idx, 3) - 0.5) * 16,
-        z: (roll(seed + idx, 7) - 0.5) * 11,
-        index: roll(seed + idx, 11) < 0.28 ? 2 : 1,
-      });
-    }
-    for (const p of players) {
-      const s = p.sim;
-      s.guard -= dt;
-      s.delay -= dt;
-      s.clock -= dt;
-      p.stun -= dt;
-      p.cool -= dt;
-      let h = held(p, "KeyD", "ArrowRight") - held(p, "KeyA", "ArrowLeft");
-      let v = held(p, "KeyW", "ArrowUp") - held(p, "KeyS", "ArrowDown");
-      let hit = p.taps.has("KeyF");
-      let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
-
-      if (p.bot) {
-        const goodChest = b.ore
-          .filter((o) => o.index !== 2)
-          .sort(
-            (a, c) =>
-              Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(c.x - s.x, c.z - s.z),
-          )[0];
-        if (goodChest) {
-          h = goodChest.x - s.x;
-          v = -(goodChest.z - s.z);
-        }
-        hit = Math.random() < 0.04;
-        dash = Math.random() < 0.02;
-      }
-
-      if (dash && p.cool <= 0 && p.stun <= 0) {
-        p.cool = 1.3;
-        s.delay = 0.13;
-      }
-      const len = Math.max(1, Math.hypot(h, v));
-      const spd = p.stun > 0 ? 1.4 : s.delay > 0 ? 10.6 : 6.5;
-      s.x = clamp(s.x + (h / len) * spd * dt, 9.4);
-      s.z = clamp(s.z - (v / len) * spd * dt, 6.8);
-      if (h || v) s.angle = Math.atan2(h, -v);
-
-      // Collect chest or coin
-      const cIdx = b.ore.findIndex((o) => Math.hypot(o.x - s.x, o.z - s.z) < 1.15);
-      if (cIdx >= 0) {
-        const item = b.ore.splice(cIdx, 1)[0];
-        if (item.index === 2) {
-          // Cursed bomb chest!
-          s.points = Math.max(0, s.points - 2);
-          p.stun = 0.6;
-          fx({ x: item.x, y: 0.9, z: item.z }, 0xff4400);
-        } else {
-          s.points += item.index === 1 ? 3 : 1;
-          fx({ x: item.x, y: 0.9, z: item.z }, 0xffdc42);
-        }
-      }
-
-      // Punch rivals to scatter their gold
-      if (hit && s.clock <= 0 && p.stun <= 0 && t > 1.0) {
-        s.clock = 0.7;
-        for (const q of players) {
-          if (q === p || q.sim.guard > 0) continue;
-          if (Math.hypot(q.sim.x - s.x, q.sim.z - s.z) < 1.85) {
-            q.stun = 0.45;
-            q.sim.guard = 1.2;
-            const drop = Math.min(2, q.sim.points);
-            q.sim.points -= drop;
-            for (let k = 0; k < drop; k++) {
-              b.ore.push({
-                x: clamp(q.sim.x + (k ? 1.6 : -1.6), 9.0),
-                z: clamp(q.sim.z + (k ? 1.2 : -1.2), 6.4),
-                index: 3,
-              });
-            }
-            fx({ x: q.sim.x, y: 1.1, z: q.sim.z }, 0xffc900);
-          }
-        }
-      }
-      p.face = s.angle;
-      p.metric = -s.points;
-    }
-    return [];
-  }
-
   if (game === "pinball") {
     const wantedBalls = Math.min(9, 3 + Math.floor(t / 5.5));
     while (shots.length < wantedBalls) {
@@ -862,7 +784,7 @@ export function simulateGrand<P extends Driver>(
 
       if (dash && p.cool <= 0) {
         p.cool = 1.3;
-        s.delay = 0.13;
+        s.delay = 0.18;
       }
       if (jump && s.y <= 0.72) s.vy = 9.0;
       s.vy -= 23 * dt;
@@ -948,7 +870,7 @@ export function simulateGrand<P extends Driver>(
       }
       if (dash && p.cool <= 0) {
         p.cool = 1.35;
-        s.delay = 0.14;
+        s.delay = 0.18;
       }
       if (jump && s.y <= 0.72) s.vy = 9.0;
       s.vy -= 23 * dt;
@@ -1045,7 +967,7 @@ export function simulateGrand<P extends Driver>(
 
       if (dash && s.clock <= 0) {
         s.clock = 1.5;
-        s.charge = 0.15;
+        s.charge = 0.19;
         s.guard = Math.max(s.guard, 0.18);
       }
       if (jump && s.y <= 0.72) s.vy = 8.4;
@@ -1138,7 +1060,7 @@ export function simulateGrand<P extends Driver>(
 
       if (dash && p.cool <= 0) {
         p.cool = 1.25;
-        s.delay = 0.14;
+        s.delay = 0.18;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = s.delay > 0 ? 11.2 : 6.4;
@@ -1204,7 +1126,7 @@ export function simulateGrand<P extends Driver>(
     }
     if (dash && p.cool <= 0) {
       p.cool = 1.45;
-      s.delay = 0.14;
+      s.delay = 0.18;
     }
     const baseY = 0.68 + s.charge * 0.65;
     if (jump && s.y <= baseY + 0.08) s.vy = 9.0;

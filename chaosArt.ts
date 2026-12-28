@@ -15,8 +15,9 @@ import {
   roofCover,
   crownPillars,
   crownPads,
-  hexTilePos,
-  bridgeGap,
+  hexTilePos, hexCount, hexFloors, hexHeight, hexStep,
+  crownDeck, tronHalf, tronTrailLimit, sword,
+  bridgeFeature, bridgePlanks,
   pendulumX,
   sumoArenaR,
   sumoGeyser,
@@ -32,7 +33,7 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
     const base = group(root);
     const ring = mesh(
       base,
-      new T.CylinderGeometry(7.8, 8.4, 1.4, 8),
+      new T.CylinderGeometry(7.8, 8.4, 1.4, 48),
       0x343038,
       0,
       -0.7,
@@ -40,14 +41,14 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
     );
     const topRing = mesh(
       base,
-      new T.CylinderGeometry(7.4, 7.6, 0.14, 8),
+      new T.CylinderGeometry(7.4, 7.6, 0.14, 48),
       0x47414d,
       0,
       0.01,
       0,
     );
     const rim = glow(
-      mesh(base, new T.TorusGeometry(7.7, 0.2, 6, 8), 0xff5a1f, 0, 0.06, 0),
+      mesh(base, new T.TorusGeometry(7.7, 0.2, 6, 48), 0xff5a1f, 0, 0.06, 0),
       0xff3300,
     );
     rim.rotation.x = Math.PI / 2;
@@ -83,7 +84,7 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
     return (m, p, me, t) => {
       skybox(0x211116, 18, 56, 0xffad6e);
       view(0, 17, 15.5, 0, 0, 0.6, frame(20, 18, 22));
-      const arenaR = sumoArenaR(t, m.shared.space);
+      const arenaR = sumoArenaR(t);
       const sc = arenaR / 7.8;
       ring.scale.set(sc, 1, sc);
       topRing.scale.set(sc, 1, sc);
@@ -267,33 +268,34 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
     // 6 tall obsidian tower pillars framing the hex tiers (rotated so none block front camera)
     for (let i = 0; i < 6; i++) {
       const a = ((i + 0.5) * Math.PI * 2) / 6;
-      box(g, 0x242938, Math.sin(a) * 11.2, 5, Math.cos(a) * 11.2, 1.2, 22, 1.2);
-      neon(root, 0x4be0c8, Math.sin(a) * 10.6, 9.5, Math.cos(a) * 10.6, 0.25, 1.2, 0.25);
+      box(g, 0x242938, Math.sin(a) * 15, 8, Math.cos(a) * 15, 1.2, 29, 1.2);
+      neon(root, 0x4be0c8, Math.sin(a) * 14.4, 19, Math.cos(a) * 14.4, 0.25, 1.2, 0.25);
     }
     neon(g, 0x1e0e2e, 0, -5, 0, 38, 0.2, 38);
     batchRigid(g);
 
-    const hexGeo = new T.CylinderGeometry(1.06, 1.02, 0.38, 6);
-    hexGeo.rotateY(Math.PI / 6); // Align flat edges seamlessly!
-    const hexInst = instances(root, 160, hexGeo);
-    const layerColors = [0x2ea87c, 0x3886d1, 0xe08636];
-    let camY = 9;
+    const hexGeo = new T.CylinderGeometry(1.14, 1.08, 0.38, 6);
+    const hexInst = instances(root, hexCount * hexFloors, hexGeo);
+    const layerColors = [0xc3537f, 0x8654c8, 0x2ea87c, 0x3886d1, 0xe08636];
+    let camY = hexHeight(hexFloors - 1);
     return (m, p, me, t, dt) => {
       skybox(0x141828, 18, 56, 0xeadcff);
       camY += (me.y - camY) * (t < 0.1 ? 1 : 1 - Math.exp(-dt * 8));
-      view(0, camY + 13.5, 14.5, 0, camY - 0.5, 0.5, frame(18, 16, 20));
+      view(0, camY + 20, 15, 0, camY - 0.5, 1, frame(26, 19, 24));
       const tiles = m.shared.tiles;
       for (let i = 0; i < tiles.length; i++) {
         const st = tiles[i];
         if (st === -1) continue;
-        const l = Math.floor(i / 49);
-        const idx = i % 49;
+        const l = Math.floor(i / hexCount);
+        // Hide floors above the local player as soon as they fall through.
+        if (hexHeight(l) > me.y + hexStep * 0.1) continue;
+        const idx = i % hexCount;
         const pos = hexTilePos(l, idx);
         const col = st > 0 ? (st > 36 ? 0xff3b2f : 0xffcc33) : layerColors[l];
         hexInst.add(
           col,
           pos.x,
-          pos.y - (st > 40 ? (st - 40) * 0.05 : 0),
+          pos.y - 0.19,
           pos.z,
           1,
           1,
@@ -316,6 +318,9 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
       box(g, 0x2c2836, s * 10.3, 0.9, 0, 0.8, 1.8, 17);
       box(g, 0x2c2836, 0, 0.9, s * 8.3, 21, 1.8, 0.8);
     }
+    const { radius, height } = crownDeck;
+    mesh(g, new T.CylinderGeometry(radius, radius, 0.22, 32), 0x675584, 0, height-0.11, 0);
+    mesh(g, new T.TorusGeometry(radius, 0.055, 6, 32), 0xffc745, 0, height, 0).rotation.x = Math.PI/2;
     for (const [x, z] of crownPillars) {
       mesh(g, new T.CylinderGeometry(0.85, 0.95, 3.8, 8), 0x5c5360, x, 1.9, z);
       box(g, 0x3e3642, x, 3.9, z, 2.0, 0.35, 2.0);
@@ -339,11 +344,11 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
       const holder = players.find((q) => q.sim?.progress === 1);
       const cx = holder ? holder.x : 0;
       const cz = holder ? holder.z : 0;
-      crownMesh.position.set(cx, (holder ? 2.2 : 1.3) + 0.16 * Math.sin(t * 5), cz);
+      crownMesh.position.set(cx, (holder ? holder.y + 1.52 : height + 1.3) + 0.16 * Math.sin(t * 5), cz);
       crownMesh.rotation.y = t * 3;
       beam.position.set(cx, 5, cz);
       beam.visible = !holder;
-      halo.position.set(cx, 2.4, cz);
+      halo.position.set(cx, crownMesh.position.y, cz);
     };
   }
 
@@ -395,19 +400,20 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
 
   if (game === "tron") {
     const g = group(root);
-    box(g, 0x0e1320, 0, -0.3, 0, 31, 0.6, 31);
-    for (let i = -14; i <= 14; i += 2) {
-      box(g, 0x1b2b4a, i, 0.01, 0, 0.06, 0.02, 29.8);
-      box(g, 0x1b2b4a, 0, 0.01, i, 29.8, 0.02, 0.06);
+    const span = 2 * tronHalf;
+    box(g, 0x0e1320, 0, -0.3, 0, span+1, 0.6, span+1);
+    for (let i = 1-tronHalf; i < tronHalf; i += 2) {
+      box(g, 0x1b2b4a, i, 0.01, 0, 0.06, 0.02, span);
+      box(g, 0x1b2b4a, 0, 0.01, i, span, 0.02, 0.06);
     }
     for (const s of [-1, 1]) {
-      neon(g, 0x26e2ff, s * 15.0, 0.7, 0, 0.28, 1.4, 30.4);
-      neon(g, 0x26e2ff, 0, 0.7, s * 15.0, 30.4, 1.4, 0.28);
+      neon(g, 0x26e2ff, s * tronHalf, 0.7, 0, 0.28, 1.4, span+0.4);
+      neon(g, 0x26e2ff, 0, 0.7, s * tronHalf, span+0.4, 1.4, 0.28);
     }
     // Synthwave horizon monoliths
     for (let i = 0; i < 16; i++) {
       const a = (i * Math.PI * 2) / 16;
-      const dist = 23 + (i % 3) * 4;
+      const dist = tronHalf * 1.6 + (i % 3) * 4;
       box(g, 0x161d33, Math.sin(a) * dist, 5, Math.cos(a) * dist, 2.2, 12 + (i % 4) * 3, 2.2);
       neon(root, i % 2 ? 0x26e2ff : 0xff3b9a, Math.sin(a) * (dist - 1.2), 5, Math.cos(a) * (dist - 1.2), 0.16, 10, 0.16);
     }
@@ -423,19 +429,19 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
       batchRigid(b);
       return b;
     });
-    const trails = instances(root, 900);
+    const trails = instances(root, tronTrailLimit);
     let yaw = 0;
     return (m, players, me, t, dt) => {
-      skybox(0x080c18, 18, 56, 0x99d9ff);
+      skybox(0x080c18, 28, 78, 0x99d9ff);
       const diff = Math.atan2(Math.sin(me.face - yaw), Math.cos(me.face - yaw));
       yaw += diff * (t < 0.1 ? 1 : 1 - Math.exp(-dt * 12));
       view(
-        me.x - Math.sin(yaw) * 6.8,
-        4.9,
-        me.z - Math.cos(yaw) * 6.8,
-        me.x + Math.sin(yaw) * 5.5,
+        me.x - Math.sin(yaw) * 8.2,
+        6.1,
+        me.z - Math.cos(yaw) * 8.2,
+        me.x + Math.sin(yaw) * 7.2,
         0.5,
-        me.z + Math.cos(yaw) * 5.5,
+        me.z + Math.cos(yaw) * 7.2,
         66,
       );
       bikes.forEach((b) => (b.visible = false));
@@ -527,14 +533,18 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
       const startSeg = Math.max(-3, Math.floor(-camZ / 3) - 4);
       for (let seg = startSeg; seg < startSeg + 30; seg++) {
         const z = -seg * 3 - 1.5;
-        const gap = bridgeGap(m.seed, seg);
-        const col = seg < 0 ? 0x565a66 : 0x7c5032;
-        if (gap === 0) planks.add(col, 0, -0.15, z, 6.4, 0.3, 2.8);
-        else if (gap === 1) planks.add(col, 1.6, -0.15, z, 3.1, 0.3, 2.8);
-        else if (gap === 2) planks.add(col, -1.6, -0.15, z, 3.1, 0.3, 2.8);
-        else {
-          planks.add(col, -2.15, -0.15, z, 1.9, 0.3, 2.8);
-          planks.add(col, 2.15, -0.15, z, 1.9, 0.3, 2.8);
+        const feature = bridgeFeature(seg);
+        const col = seg < 0 ? 0x565a66 : feature === "narrow" ? 0xc98a45 : 0x7c5032;
+        for (const [cx, w] of bridgePlanks(m.seed, seg))
+          planks.add(col, cx, -0.15, z, w, 0.3, 3);
+        if (feature === "beam") {
+          planks.add(0xbd3022, 0, 0.4, z, 6.4, 0.8, 0.72);
+          for (let x = -3; x <= 3; x++)
+            planks.add(0xffcd48, x, 0.41, z, 0.32, 0.82, 0.74);
+        } else if (feature === "boost") {
+          planks.add(0x125163, 0, 0.02, z, 2.5, 0.04, 3);
+          for (const side of [-1,1]) for (const dz of [-0.6,0.6])
+            planks.add(0x39ffeb, side*0.49, 0.065, z+dz, 1.22, 0.06, 0.22, -side*0.56);
         }
         for (const s of [-1, 1]) {
           planks.add(0x4a3122, s * 3.28, 0.65, z, 0.16, 1.4, 0.16);
@@ -543,7 +553,7 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
             cliffs.add(0x3a4352, s * (11 + (seg % 2) * 2), -2.5, z, 4.5, 9, 4.5);
           }
         }
-        if (seg === 55) planks.add(0x33ffee, 0, 0.1, z, 6.4, 0.16, 1.4);
+        if (seg === 55) planks.add(0x33ffee, 0, 0.1, -165, 6.4, 0.16, 1.4);
       }
       planks.flush();
       cliffs.flush();
@@ -577,8 +587,13 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
   batchRigid(g);
   sign(root, "KOLOSEUM", 0, 4.6, -9.2, 5.2);
   const spikes = instances(root, 40, new T.ConeGeometry(0.28, 1.25, 5));
-  const shields = instances(root, 12, new T.TorusGeometry(0.75, 0.11, 6, 16));
-  const slashes = instances(root, 12, new T.TorusGeometry(1.3, 0.14, 5, 12, Math.PI * 0.7));
+  const shields = instances(root, 12, new T.TorusGeometry(0.52, 0.075, 6, 20));
+  const discs = instances(root, 12, new T.CylinderGeometry(0.51, 0.51, 0.12, 16).rotateX(Math.PI/2));
+  const swords = instances(root, 36);
+  const sparks = instances(root, 96, new T.OctahedronGeometry(1));
+  const arc = new T.RingGeometry(sword.reach-0.18, sword.reach, 28, 1,
+    Math.PI/2-sword.halfArc, sword.halfArc*2).rotateX(-Math.PI/2).rotateY(Math.PI);
+  const slashes = instances(root, 12, arc);
   return (m, players, me, t) => {
     skybox(0x46322a, 18, 54, 0xffd296);
     view(0, 15.8, 13.8, 0, 0.3, 0.4, frame(19, 16, 20));
@@ -599,20 +614,33 @@ export function chaosStage(game: ChaosGame, root: T.Group): Frame {
     spikes.flush();
     for (const q of players) {
       if (q.out || !q.sim) continue;
-      if (q.sim.charge > 0)
-        shields.add(0x33ffee, q.x, 1.0, q.z, 1, 1, 1, q.face);
-      if (q.sim.progress > 0)
-        slashes.add(
-          0xffd43b,
-          q.x + Math.sin(q.face) * 0.65,
-          1.0,
-          q.z + Math.cos(q.face) * 0.65,
-          1,
-          1,
-          1,
-          q.face,
-        );
+      const block = q.sim.charge > 0;
+      const flash = Math.max(0, (q.sim.clock - 1.25) / sword.flash);
+      const swing = q.sim.progress / sword.duration;
+      const a = q.face + (swing ? (2*swing-1)*sword.halfArc : 0.82);
+      const sx = Math.sin(a), sz = Math.cos(a);
+      const y = q.y + 0.3 + (swing ? 0.2*swing : 0.05*Math.sin(t*5));
+      swords.add(0x492922, q.x+sx*0.52, y, q.z+sz*0.52, 0.12, 0.12, 0.54, a);
+      swords.add(0xffbb39, q.x+sx*0.78, y, q.z+sz*0.78, 0.52, 0.15, 0.12, a);
+      const tip = swing ? sword.reach : 1.95;
+      swords.add(swing ? 0xfff5ac : 0xc3e6ff, q.x+sx*(tip+0.78)/2, y,
+        q.z+sz*(tip+0.78)/2, 0.17, 0.1, tip-0.78, a);
+      if (swing) slashes.add(0xffdf56, q.x, y, q.z, 1, 1, 1, q.face);
+      const angle = q.face - (block || flash ? 0 : 1.12);
+      const x = q.x+Math.sin(angle)*0.68, z = q.z+Math.cos(angle)*0.68;
+      const size = flash ? 1.3+flash*0.5 : block ? 1.3 : 0.82;
+      const sy = q.y + (block || flash ? 0.42 : 0.14);
+      discs.add(flash ? 0xffffff : block ? 0x1595ca : 0x3c465e, x, sy, z, size, size, 1, angle);
+      shields.add(block || flash ? 0x33ffee : 0xe7a941, x, sy, z, size, size, 1, angle);
+      if (flash) for (let k=0; k<8; k++) {
+        const r = 1.6-flash, dx = r*Math.sin(k*Math.PI/4);
+        sparks.add(k%2 ? 0xffffff : 0x33ffee, x+dx*Math.cos(angle),
+          sy+r*Math.cos(k*Math.PI/4), z-dx*Math.sin(angle), 0.1, 0.16, 0.1);
+      }
     }
+    sparks.flush();
+    discs.flush();
+    swords.flush();
     shields.flush();
     slashes.flush();
   };

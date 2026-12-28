@@ -14,15 +14,11 @@ export const partyTeamRules = {
   ],
   team_bridge: [
     "Budowniczowie Mostu",
-    "Zbieraj deski ze środka tartaku i układaj je na moście swojej drużyny (8 przęseł do wygranej)! Pchaj rywali (LPM) w strefie drewna!",
+    "Zanoś deski na swój brzeg. Złota daje dwa przęsła! Omijaj piły, bo ogłuszają i wytrącają deski. LPM odpycha i kradnie deskę.",
   ],
   boss_dragon: [
     "Legowisko Smoka (1 vs Reszta)",
     "Jeden Smok zionie ogniem (LPM) i ciska kule ognia (Spacja) z murów zamku, a Rycerze strzelają do niego z 3 balist (LPM przy baliście)!",
-  ],
-  team_relay: [
-    "Sztafeta Pochodni",
-    "Bieg z płonącą pochodnią po owalnym torze przez punkty kontrolne! Przekazuj pochodnię partnerom (LPM) i spowalniaj rywali wślizgiem Shift!",
   ],
 } as const;
 
@@ -35,7 +31,6 @@ export const partyTeamTimes: Record<PartyTeamGame, number> = {
   team_heist: 58,
   team_bridge: 58,
   boss_dragon: 55,
-  team_relay: 58,
 };
 
 export const partyTeamControls: Record<PartyTeamGame, [string, string][]> = {
@@ -51,7 +46,7 @@ export const partyTeamControls: Record<PartyTeamGame, [string, string][]> = {
   ],
   team_bridge: [
     ["WASD", "Bieg"],
-    ["LPM", "Pchnięcie rywala"],
+    ["LPM", "Pchnięcie / Kradzież / Sabotaż"],
     ["Shift", "Zryw"],
   ],
   boss_dragon: [
@@ -60,22 +55,46 @@ export const partyTeamControls: Record<PartyTeamGame, [string, string][]> = {
     ["Spacja", "Kula ognia / Skok"],
     ["Shift", "Unik"],
   ],
-  team_relay: [
-    ["WASD", "Bieg po torze"],
-    ["LPM", "Podaj pochodnię / Pchnięcie"],
-    ["Shift", "Zryw"],
-  ],
 };
 
 export const partyTeamTips: Record<PartyTeamGame, string> = {
   team_basket: "Czerwoni rzucają do prawego kosza, Niebiescy do lewego. Przebiegnij z piłką 2 m. Zasięg 7,5 m. Obrońca w promieniu 1,5 m blokuje rzut z dystansu. Po koszu piłkę dostają rywale.",
   team_heist: "Gdy niesiesz sztabkę, biegniesz wolniej — osłaniaj kolegę z drużyny albo zakradnij się do wozu rywali!",
-  team_bridge: "Wejście z deską na plac budowy twojej drużyny automatycznie dokłada kolejne przęsło mostu!",
-  boss_dragon: "Po dwóch strzałach użyj innej balisty. Każda machina potrzebuje 0,7 s na naciągnięcie cięciwy. Smok ma 0,85 s ostrzeżenia przed zionięciem!",
-  team_relay: "Podążaj za złotym punktem kontrolnym wokół stadionu! Naciśnij LPM, aby podać pochodnię koledze z przodu.",
+  team_bridge: "Z pustymi rękami wciśnij LPM w oznaczonym kręgu przy moście wroga, by zerwać przęsło. Wróć na środek przed kolejnym sabotażem.",
+  boss_dragon: "Po dwóch strzałach użyj innej balisty. Każda machina potrzebuje 0,7 s na naciągnięcie cięciwy. Smok celuje w rycerza najbliższego w poziomie. Wyskocz z ognia lub uskocz z pola rażenia kuli!",
 };
 
-const dragonHealth=(n:number)=>n===1?10:6+n*13;
+const dragonHealth = (n: number) => Math.min(56, 6 + n * 6);
+export const flame = {
+  start: -3.1, end: 6.8, near: .85, far: 3.65, warning: 39, active: 12,
+  speed: 17.5, impact: .78, splash: 2.15, height: 1.6,
+};
+// The locked attack is a trapezoid on the courtyard floor.
+export function flameSection(tiles: number[], z: number) {
+  const ratio = (z - flame.start) / (flame.end - flame.start);
+  const x = tiles[5] / 100 + (tiles[9] ?? 0) * ratio;
+  const width = flame.near + (flame.far - flame.near) * ratio;
+  return { left: x - width, right: x + width };
+}
+// Stop drawing steeply angled casts once the entire cone leaves the courtyard.
+export function flameEnd(tiles: number[]) {
+  const offset = tiles[9] ?? 0;
+  const outward = Math.abs(offset) - (flame.far - flame.near);
+  if (outward <= 0) return flame.end;
+  const distance = 10.5 + flame.near - Math.sign(offset) * tiles[5] / 100;
+  return flame.start + (flame.end - flame.start) * Math.min(1, distance / outward);
+}
+export function inFlame(tiles: number[], x: number, z: number) {
+  if (z < flame.start || z > flameEnd(tiles)) return false;
+  const {left, right} = flameSection(tiles, z);
+  return x >= left && x <= right;
+}
+export const mill = { radius: .92, build: 5.8, depth: 1.35, sabotage: 1.35 };
+export const bridgeEnd = (team: number) => team === 1 ? -mill.build : mill.build;
+export function sawPosition(i: number, t: number) {
+  return { x: 8.3 * Math.sin(t * 1.05 + i * Math.PI), z: i ? 1.72 : -1.72 };
+}
+export const plankValue = (index: number) => index === 2 ? 2 : 1;
 export const ballistas = [
   [-6.2, 4.8],
   [0, 5.4],
@@ -106,21 +125,19 @@ export function initPartyTeamBoard(seed: number, g: PartyTeamGame) {
       });
     }
   } else if (g === "team_bridge") {
-    // tiles: [redSegments(0..8), blueSegments(0..8)]
-    b.tiles = [0, 0];
+    // Scores, target, sabotage locks by defending team, spawn timer.
+    b.tiles = [0, 0, 0, 0, 0, 0];
     for (let i = 0; i < 6; i++) {
       b.ore.push({
         x: (i - 2.5) * 2.6,
         z: (roll(seed + i, 3) - 0.5) * 2.4,
-        index: i,
+        index: i === Math.floor(roll(seed, 17) * 6) ? 2 : 1,
       });
     }
   } else if (g === "boss_dragon") {
     // tiles: [knightsHits, dragonHits, dragonHp, dragonMaxHp, breathWarnTicks, breathX*100]
-    b.tiles = [0, 0, 24, 24, 0, 0];
-  } else if (g === "team_relay") {
-    // tiles: [redLaps, blueLaps, redHolderId, blueHolderId]
-    b.tiles = [0, 0, -1, -1];
+    // 6..8 ballista cooldowns, 9 lateral aim offset, 10..12 explosion ticks/x/z.
+    b.tiles = [0, 0, 24, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
   return b;
 }
@@ -171,11 +188,6 @@ export function spawnPartyTeam(
       s.angle = Math.PI;
       s.hp = 3;
     }
-  } else if (g === "team_relay") {
-    const start = relayCheckpoint(0);
-    s.x = start.x + row * 0.9;
-    s.z = start.z + (team === 1 ? -0.8 : 0.8);
-    s.angle = Math.PI / 2;
   }
 }
 
@@ -259,7 +271,7 @@ export function simulatePartyTeam<P extends Driver>(
 
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.4;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = (p.stun > 0 ? 1.5 : s.delay > 0 ? 10.2 : hasBall ? 5.6 : 6.4) * teamPace(p.team, red, blue);
@@ -362,7 +374,7 @@ export function simulatePartyTeam<P extends Driver>(
 
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.4;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = (p.stun > 0 ? 1.4 : s.delay > 0 ? 10.2 : s.progress > 0 ? 5.2 : 6.4) * teamPace(p.team, red, blue);
@@ -396,7 +408,7 @@ export function simulatePartyTeam<P extends Driver>(
       }
 
       // Tackle enemy carrier
-      if ((hit || s.delay > 0) && s.clock <= 0 && p.stun <= 0) {
+      if (hit && s.clock <= 0 && p.stun <= 0) {
         s.clock = 0.7;
         for (const q of players) {
           if (q.team === p.team || q.sim.guard > 0) continue;
@@ -420,11 +432,14 @@ export function simulatePartyTeam<P extends Driver>(
   if (game === "team_bridge") {
     const goalSegs = 8 + Math.max(1, Math.floor(players.length / 2)) * 4;
     b.tiles[2] = goalSegs;
-    if (b.ore.length < 4 && Math.floor(t * 60) % 45 === 0) {
+    for (const i of [3, 4, 5]) if (b.tiles[i] > 0) b.tiles[i]--;
+    const saws = [sawPosition(0, t), sawPosition(1, t)];
+    if (b.ore.length < 6 && !b.tiles[5]) {
+      b.tiles[5] = Math.max(15, 42 - players.length * 3);
       b.ore.push({
         x: (roll(seed + Math.floor(t * 7), b.ore.length) - 0.5) * 14,
         z: (roll(seed + b.ore.length, Math.floor(t * 5)) - 0.5) * 2.6,
-        index: b.ore.length,
+        index: roll(seed + 83, Math.floor(t * 60)) < .19 ? 2 : 1,
       });
     }
     for (const p of players) {
@@ -438,11 +453,15 @@ export function simulatePartyTeam<P extends Driver>(
       let shove = p.taps.has("KeyF");
       let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
 
-      const myBuildZ = p.team === 1 ? -5.8 : 5.8;
+      const myBuildZ = bridgeEnd(p.team);
+      const enemy = 2 - p.team;
+      const atEnemy = Math.hypot(s.x, s.z + myBuildZ) < mill.sabotage;
+      s.guard -= dt;
+      if (Math.abs(s.z) < 1) s.origin = 0;
 
       if (p.bot) {
         if (s.progress > 0) {
-          h = -s.x * 0.4;
+          h = -s.x * 0.12;
           v = -(myBuildZ - s.z);
         } else if (b.ore.length) {
           const plank = [...b.ore].sort(
@@ -452,56 +471,80 @@ export function simulatePartyTeam<P extends Driver>(
           h = plank.x - s.x;
           v = -(plank.z - s.z);
         }
-        shove = Math.random() < 0.03;
+        if (!s.progress && !s.origin && s.slot === 0 && b.tiles[enemy] > b.tiles[p.team - 1] + 1 && !b.tiles[3 + enemy]) {
+          h = -s.x;
+          v = s.z + myBuildZ;
+        }
+        shove = atEnemy || players.some(q => q.team !== p.team && Math.hypot(q.sim.x - s.x, q.sim.z - s.z) < 1.75);
+        for (const saw of saws) if (Math.hypot(saw.x - s.x, saw.z - s.z) < 1.6) {
+          h = s.x > saw.x ? 2 : -2;
+          dash = true;
+        }
       }
 
       if (dash && p.cool <= 0 && p.stun <= 0) {
         p.cool = 1.5;
-        s.delay = 0.13;
+        s.delay = 0.17;
       }
       const len = Math.max(1, Math.hypot(h, v));
       const spd = (p.stun > 0 ? 1.4 : s.delay > 0 ? 9.4 : s.progress > 0 ? 4.3 : 6.0) * teamPace(p.team, red, blue);
-      s.x = clamp(s.x + (h / len) * spd * dt, 9.2);
-      s.z = clamp(s.z - (v / len) * spd * dt, 6.2);
+      const vx = s.levels[1] ?? 0, vz = s.levels[2] ?? 0;
+      s.x = clamp(s.x + (h / len * spd + vx) * dt, 9.2);
+      s.z = clamp(s.z + (-v / len * spd + vz) * dt, 6.2);
+      s.levels[1] = Math.abs(vx) < .02 ? 0 : vx * .88;
+      s.levels[2] = Math.abs(vz) < .02 ? 0 : vz * .88;
       if (h || v) s.angle = Math.atan2(h, -v);
-
+      p.face = s.angle;
+      if (s.guard <= 0 && saws.some(a => Math.hypot(a.x - s.x, a.z - s.z) < mill.radius)) {
+        if (s.progress) b.ore.push({x:s.x, z:s.z, index:s.progress});
+        s.progress = s.delay = 0;
+        s.guard = 1.25;
+        p.stun = .62;
+        fx({x:s.x,y:.75,z:s.z}, 0xff5522);
+      }
+      if (p.stun > 0) continue;
       if (s.progress === 0) {
         const idx = b.ore.findIndex((o) => Math.hypot(o.x - s.x, o.z - s.z) < 1.25);
         if (idx >= 0) {
-          b.ore.splice(idx, 1);
-          s.progress = 1;
+          s.progress = plankValue(b.ore.splice(idx, 1)[0].index);
           fx({ x: s.x, y: 1.1, z: s.z }, 0xffc900);
         }
-      } else if (Math.abs(s.z - myBuildZ) < 1.35) {
+      } else if (Math.abs(s.z - myBuildZ) < mill.depth) {
+        b.tiles[p.team - 1] = Math.min(goalSegs, b.tiles[p.team - 1] + s.progress);
         s.progress = 0;
-        b.tiles[p.team - 1] = Math.min(goalSegs, (b.tiles[p.team - 1] ?? 0) + 1);
         fx({ x: s.x, y: 1.2, z: myBuildZ }, 0x33ffee);
       }
 
       if (shove && s.clock <= 0 && p.stun <= 0 && t > 1.2) {
-        s.clock = 0.85;
+        s.clock = .85;
+        if (!s.progress && !s.origin && Math.hypot(s.x, s.z + myBuildZ) < mill.sabotage &&
+            !b.tiles[3 + enemy] && b.tiles[enemy] > 0) {
+          b.tiles[enemy]--;
+          b.tiles[3 + enemy] = 210;
+          s.origin = 1;
+          fx({x:0,y:1,z:-myBuildZ}, 0xff5533);
+          continue;
+        }
         for (const q of players) {
-          if (q.team === p.team) continue;
-          const dx = q.sim.x - s.x,
-            dz = q.sim.z - s.z,
-            d = Math.hypot(dx, dz);
-          if (d < 1.85 && d > 0.01) {
-            q.stun = 0.55;
-            q.sim.x = clamp(q.sim.x + (dx / d) * 1.6, 9.0);
-            q.sim.z = clamp(q.sim.z + (dz / d) * 1.6, 6.0);
-            if (q.sim.progress > 0) {
-              q.sim.progress = 0;
-              b.ore.push({ x: q.sim.x, z: q.sim.z, index: b.ore.length });
-            }
-            fx({ x: q.sim.x, y: 1.0, z: q.sim.z }, 0xffc900);
+          if (q.team === p.team || q.sim.guard > 0) continue;
+          const dx = q.sim.x - s.x, dz = q.sim.z - s.z, d = Math.hypot(dx, dz);
+          if (d >= 1.85) continue;
+          q.stun = .48;
+          q.sim.guard = .95;
+          q.sim.delay = 0;
+          q.sim.levels[1] = 13 * (d ? dx / d : Math.sin(s.angle));
+          q.sim.levels[2] = 13 * (d ? dz / d : Math.cos(s.angle));
+          if (q.sim.progress) {
+            if (!s.progress) s.progress = q.sim.progress;
+            else b.ore.push({x:q.sim.x, z:q.sim.z, index:q.sim.progress});
+            q.sim.progress = 0;
           }
+          fx({x:q.sim.x, y:1, z:q.sim.z}, 0xffc900);
         }
       }
-      p.face = s.angle;
-      p.metric = -(b.tiles[p.team - 1] ?? 0) * 100;
     }
-
-    if ((b.tiles[0] ?? 0) >= goalSegs || (b.tiles[1] ?? 0) >= goalSegs) {
+    for (const p of players) p.metric = -b.tiles[p.team - 1] * 100;
+    if (b.tiles[0] >= goalSegs || b.tiles[1] >= goalSegs) {
       const loser = (b.tiles[0] ?? 0) >= goalSegs ? 2 : 1;
       for (const p of players) if (p.team === loser) p.sim.hp = 0;
       return players.filter((p) => p.sim.hp <= 0);
@@ -519,23 +562,15 @@ export function simulatePartyTeam<P extends Driver>(
     }
 
     for(let i=0;i<ballistas.length;i++)b.tiles[6+i]=Math.max(0,(b.tiles[6+i]??0)-1);
-    // Fire breath countdown & hit
-    if (b.tiles[4] > 0) {
-      b.tiles[4]--;
-      if (b.tiles[4] === 12) {
-        // Flame cone erupts!
-        const bx = (b.tiles[5] ?? 0) / 100;
-        fx({ x: bx, y: 1.0, z: 0 }, 0xff4400);
-        for (const k of knights) {
-          if (k.sim.guard <= 0 && k.sim.y<1.6 && Math.abs(k.sim.x - bx) < 2.6 && k.sim.z < 4.5) {
-            k.sim.hp--;
-            k.sim.guard = 1.4;
-            b.tiles[1]++;
-            fx({ x: k.sim.x, y: 1.1, z: k.sim.z }, 0xff4400);
-          }
-        }
-      }
-    }
+    const burn = (k: P) => {
+      if (k.sim.hp <= 0 || k.sim.guard > 0 || k.sim.y >= flame.height) return;
+      k.sim.hp--;
+      k.sim.guard = 1.15;
+      b.tiles[1]++;
+      fx({x:k.sim.x,y:1.1,z:k.sim.z}, 0xff4400);
+    };
+    if (b.tiles[10] > 0) b.tiles[10]--;
+    if (b.tiles[4] > 0) b.tiles[4]--;
 
     for (const p of players) {
       const s = p.sim;
@@ -550,40 +585,44 @@ export function simulatePartyTeam<P extends Driver>(
       let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
 
       if (p.team === 2) {
-        // DRAGON along upper ridge z = -5.6
+        const target = knights.reduce<P | undefined>((best, k) =>
+          !best || Math.abs(k.sim.x - s.x) < Math.abs(best.sim.x - s.x) ? k : best, undefined);
         if (p.bot && knights.length) {
-          const target = knights[Math.floor(t / 3) % knights.length];
-          h = clamp((target.sim.x - s.x) * 0.75, 1);
-          act = Math.abs(target.sim.x - s.x) < 2.2 && b.tiles[4] === 0 && s.delay <= 0;
-          space = s.clock <= 0;
+          const prey = knights[Math.floor(t / 3) % knights.length];
+          h = clamp((prey.sim.x - s.x) * .85, 1);
+          act = Math.abs(prey.sim.x - s.x) < 3;
+          space = true;
         }
-        s.x = clamp(s.x + h * 6.8 * dt, 8.6);
+        s.x = clamp(s.x + h * 8.3 * dt, 8.9);
         s.z = -5.6;
-        s.y = 2.6 + Math.sin(t * 3) * 0.3;
-        s.angle = 0;
-        if (t > 1.2 && act && b.tiles[4] === 0 && s.delay <= 0) {
-          s.delay = 2.6;
-          b.tiles[4] = 62; // 0.85s orange telegraph + 0.2s eruption!
+        s.y = 2.6 + Math.sin(t * 3) * .3;
+        const dx = (target?.sim.x ?? s.x) - s.x;
+        const dz = (target?.sim.z ?? flame.end) - flame.start;
+        const distance = Math.hypot(dx, dz);
+        s.angle = Math.atan2(dx, dz);
+        if (t > 1.2 && act && !b.tiles[4] && s.delay <= 0) {
+          s.delay = 1.95;
+          b.tiles[4] = flame.warning + flame.active;
           b.tiles[5] = Math.round(s.x * 100);
+          b.tiles[9] = dx / dz * (flame.end - flame.start);
         }
         if (t > 1.2 && space && s.clock <= 0) {
-          s.clock = Math.max(.85,2.1-.14*knights.length);
+          s.clock = Math.max(.78, 1.58 - .1 * knights.length);
           shots.push({
-            owner: p.id,
-            x: s.x,
-            z: -4.2,
-            dx: h * 3,
-            dz: 11.5,
-            ttl: 1.4,
+            owner: p.id, x: s.x, z: flame.start,
+            dx: dx / distance * flame.speed, dz: dz / distance * flame.speed,
+            ttl: distance / flame.speed,
           });
         }
         b.tiles[2] = Math.max(0, s.hp);
       } else {
         // KNIGHT
         if (p.bot) {
-          const bx = (b.tiles[5] ?? 0) / 100;
-          if (b.tiles[4] > 0 && Math.abs(s.x - bx) < 3.0) {
-            h = s.x >= bx ? 1 : -1;
+          if (b.tiles[4] > 0 && inFlame(b.tiles, s.x, s.z)) {
+            const {left, right} = flameSection(b.tiles, s.z);
+            h = s.x >= (left + right) / 2 ? 1 : -1;
+            dash = true;
+            space = b.tiles[4] === flame.active + 15 && (p.id + Math.floor(t)) % 3 !== 0;
             v = -0.5;
           } else {
             const bal = ballistas[(p.id+Math.floor(s.progress/2)) % ballistas.length];
@@ -591,10 +630,16 @@ export function simulatePartyTeam<P extends Driver>(
             v = -(bal[1] - s.z);
             act = Math.hypot(h, v) < 1.7 && s.delay <= 0;
           }
+          // Jump when a fireball is about to pass or burst within splash range.
+          if ((p.id + Math.floor(t * .6)) % 4 !== 0 && shots.some(sh => {
+            if (sh.dz <= 0 || sh.ttl < .14) return false;
+            const lead = Math.min(.32, sh.ttl);
+            return Math.hypot(sh.x + sh.dx * lead - s.x, sh.z + sh.dz * lead - s.z) < flame.splash;
+          })) space = true;
         }
         if (dash && p.cool <= 0) {
           p.cool = 1.4;
-          s.charge = 0.14;
+          s.charge = 0.18;
         }
         s.charge -= dt;
         if (space && s.y <= 0.72) s.vy = 8.8;
@@ -634,28 +679,28 @@ export function simulatePartyTeam<P extends Driver>(
       p.face = s.angle;
     }
 
+    if (b.tiles[4] > 0 && b.tiles[4] <= flame.active) {
+      for (const k of knights) if (inFlame(b.tiles, k.sim.x, k.sim.z)) burn(k);
+    }
     for (let i = shots.length - 1; i >= 0; i--) {
       const sh = shots[i];
-      const owner = players.find((q) => q.id === sh.owner);
-      sh.ttl -= dt;
-      sh.x += sh.dx * dt;
-      sh.z += sh.dz * dt;
-      if (sh.ttl <= 0) {
+      const step = Math.min(dt, sh.ttl);
+      sh.ttl -= step;
+      sh.x += sh.dx * step;
+      sh.z += sh.dz * step;
+      if (sh.dz > 0) {
+        const impact = knights.some(k => k.sim.hp > 0 && k.sim.y < flame.height &&
+          Math.hypot(k.sim.x - sh.x, k.sim.z - sh.z) <= flame.impact);
+        if (!impact && sh.ttl > 0) continue;
+        b.tiles[10] = 12;
+        b.tiles[11] = sh.x;
+        b.tiles[12] = sh.z;
+        fx({x:sh.x, y:.55, z:sh.z}, 0xff8822);
+        for (const k of knights)
+          if (Math.hypot(k.sim.x - sh.x, k.sim.z - sh.z) <= flame.splash) burn(k);
         shots.splice(i, 1);
-        continue;
-      }
-      if (owner?.team === 2) {
-        // Dragon fireball hitting knights
-        const hitK = knights.find(
-          (k) => k.sim.hp > 0 && k.sim.guard <= 0 && k.sim.y<1.6 && Math.hypot(k.sim.x - sh.x, k.sim.z - sh.z) < 1.05,
-        );
-        if (hitK) {
-          hitK.sim.hp--;
-          hitK.sim.guard = 1.35;
-          b.tiles[1]++;
-          fx({ x: hitK.sim.x, y: 1.0, z: hitK.sim.z }, 0xff4400);
-          shots.splice(i, 1);
-        }
+      } else if (sh.ttl <= 0) {
+        shots.splice(i, 1);
       } else if (dragon && dragon.sim.hp > 0 && Math.hypot(dragon.sim.x - sh.x, dragon.sim.z - sh.z) < 1.65) {
         // Ballista bolt hitting Dragon!
         dragon.sim.hp -= 2;
@@ -674,91 +719,5 @@ export function simulatePartyTeam<P extends Driver>(
     return players.filter((p) => p.sim.hp <= 0);
   }
 
-  // team_relay (Sztafeta Pochodni)
-  for (const teamId of [1, 2]) {
-    const idx = teamId === 1 ? 2 : 3;
-    if (b.tiles[idx] === -1 || !players.some((p) => p.id === b.tiles[idx])) {
-      const first = players.find((p) => p.team === teamId);
-      if (first) b.tiles[idx] = first.id;
-    }
-  }
-
-  for (const p of players) {
-    const s = p.sim;
-    s.delay -= dt;
-    s.clock -= dt;
-    p.stun -= dt;
-    p.cool -= dt;
-    let h = held(p, "KeyD", "ArrowRight") - held(p, "KeyA", "ArrowLeft");
-    let v = held(p, "KeyW", "ArrowUp") - held(p, "KeyS", "ArrowDown");
-    let act = p.taps.has("KeyF");
-    let dash = p.taps.has("ShiftLeft") || p.taps.has("ShiftRight");
-
-    const torchIdx = p.team === 1 ? 2 : 3;
-    const hasTorch = b.tiles[torchIdx] === p.id;
-    const cp = relayCheckpoint(b.tiles[p.team - 1] ?? 0);
-
-    if (p.bot) {
-      const target = hasTorch ? cp : relayCheckpoint((b.tiles[p.team - 1] ?? 0) + 1);
-      h = target.x - s.x;
-      v = -(target.z - s.z);
-      dash = hasTorch && p.cool <= 0 && Math.random() < 0.15;
-      act = !hasTorch && s.clock <= 0 && Math.random() < 0.035;
-    }
-
-    if (dash && p.cool <= 0 && p.stun <= 0) {
-      p.cool = 1.4;
-      s.delay = 0.14;
-    }
-    const len = Math.max(1, Math.hypot(h, v));
-    const spd = (p.stun > 0 ? 1.8 : s.delay > 0 ? 9.6 : hasTorch ? 6.0 : 5.5) * (hasTorch ? 1 : teamPace(p.team, red, blue));
-    s.x = clamp(s.x + (h / len) * spd * dt, 10.2);
-    s.z = clamp(s.z - (v / len) * spd * dt, 6.8);
-    if (h || v) s.angle = Math.atan2(h, -v);
-
-    // Score checkpoint when torch carrier reaches it
-    if (hasTorch && Math.hypot(s.x - cp.x, s.z - cp.z) < 1.7) {
-      b.tiles[p.team - 1]++;
-      fx({ x: cp.x, y: 1.2, z: cp.z }, p.team === 1 ? 0xff4b3e : 0x35a7ff);
-    }
-
-    // Pass torch to teammate OR slow down enemy with F
-    if (act && s.clock <= 0 && p.stun <= 0) {
-      s.clock = 0.7;
-      if (hasTorch) {
-        const mate = players
-          .filter((q) => q !== p && q.team === p.team)
-          .sort(
-            (a, c) =>
-              Math.hypot(a.sim.x - cp.x, a.sim.z - cp.z) -
-              Math.hypot(c.sim.x - cp.x, c.sim.z - cp.z),
-          )[0];
-        if (mate && Math.hypot(mate.sim.x - s.x, mate.sim.z - s.z) < 6.5) {
-          b.tiles[torchIdx] = mate.id;
-          fx({ x: mate.sim.x, y: 1.5, z: mate.sim.z }, 0xffdc42);
-        }
-      } else {
-        for (const q of players) {
-          if (q.team === p.team) continue;
-          if (Math.hypot(q.sim.x - s.x, q.sim.z - s.z) < 1.85) {
-            q.stun = 0.5;
-            fx({ x: q.sim.x, y: 1.0, z: q.sim.z }, 0xffc900);
-          }
-        }
-      }
-    }
-    p.face = s.angle;
-    p.metric = -(b.tiles[p.team - 1] ?? 0) * 100;
-  }
-
-  if ((b.tiles[0] ?? 0) >= 24 || (b.tiles[1] ?? 0) >= 24) {
-    if (b.tiles[0] === b.tiles[1]) {
-      for (const p of players) { p.metric = -2400; p.sim.hp = 0; }
-      return players;
-    }
-    const loser = (b.tiles[0] ?? 0) >= 24 ? 2 : 1;
-    for (const p of players) if (p.team === loser) p.sim.hp = 0;
-    return players.filter((p) => p.sim.hp <= 0);
-  }
   return [];
 }

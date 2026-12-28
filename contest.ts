@@ -63,8 +63,8 @@ export function spawnFest(g: Festival, s: Pilot, i: number, n: number) {
   if (g === "shield") {
     s.x = 0;
     s.y = 0;
-    s.vx = 5.6;
-    s.vy = 8.8;
+    s.vx = 6.9;
+    s.vy = 11.0;
     s.levels = [0, 3];
   }
   if (g === "forge" || g === "echo") {
@@ -96,26 +96,16 @@ export function contest<P extends Driver>(
     s.delay -= dt;
     p.stun -= dt;
     s.clock += dt;
-    if (game === "mine" || game === "ink") {
+    if (game === "ink") {
       if (p.bot) {
         let x = Math.sin(t * 0.89 + p.id * 4) * 10,
           z = Math.cos(t * 1.52 + p.id) * 6;
-        if (game === "mine") {
-          const d = (q: { x: number; z: number }) =>
-            Math.hypot(s.x - q.x, s.z - q.z);
-          const a =
-            s.progress >= 2 + (p.id % 3)
-              ? { x: 0, z: 0 }
-              : [...b.ore].sort((a, b) => d(a) - d(b))[0];
-          x = a.x;
-          z = a.z;
-        }
         h = clamp(x - s.x, 1);
         v = clamp(s.z - z, 1);
         act = true;
       }
       const speed =
-        ((game === "ink" ? 6.9 : 6 - s.progress * 0.46) *
+        (6.9 *
           (p.bot ? 0.85 + 0.1 * Math.cos(p.id + t * 0.2) : 1)) /
         Math.max(1, Math.hypot(h, v));
       s.x = clamp(s.x + h * dt * speed, 10.15);
@@ -147,36 +137,6 @@ export function contest<P extends Driver>(
             (splash ? 2 : 0)
           )
             b.tiles[j] = p.id;
-      } else {
-        const idx = b.ore.findIndex(
-          (o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.81,
-        );
-        if (idx >= 0 && s.progress < 5) {
-          s.progress++;
-          good(s);
-          b.ore[idx] = freshOre(seed, b.ore[idx].index + b.ore.length, b.ore);
-        }
-        if (Math.hypot(s.x, s.z) < 1.65 && s.progress) {
-          good(s);
-          s.points += s.progress;
-          s.progress = 0;
-        }
-        if ((taps.has("KeyF") || p.bot) && s.delay <= 0 && s.progress < 5) {
-          const q = players.find(
-            (q) =>
-              q !== p &&
-              q.sim.progress > 0 &&
-              q.sim.guard <= 0 &&
-              Math.hypot(q.sim.x - s.x, q.sim.z - s.z) < 1.75,
-          );
-          if (q) {
-            q.sim.progress--;
-            q.sim.guard = 1.25;
-            s.progress++;
-            s.delay = 1.6;
-            fx({ ...q.sim }, 0xff7744);
-          }
-        }
       }
     } else if (game === "watch") {
       const state = patrol(seed, t),
@@ -403,16 +363,16 @@ export function contest<P extends Driver>(
         s.vy < 0 &&
         Math.abs(s.x - x) < (s.guard > 0 ? 2.25 : 1.32)
       ) {
-        s.vx = clamp((x - s.x) * 6.8, 11.2);
-        s.vy = Math.min(19.5, Math.abs(s.vy) + 0.92);
+        s.vx = clamp((x - s.x) * 7.8, 13.8);
+        s.vy = Math.min(22.5, Math.abs(s.vy) + 1.15);
         y = 1.06;
       }
       if (y < 0) {
         s.hp--;
         x = s.x;
         y = 2.1;
-        s.vy = 10.2;
-        s.vx = 5.6 * Math.cos(t);
+        s.vy = 12.4;
+        s.vx = 6.8 * Math.cos(t);
       }
       s.levels[0] = x;
       s.levels[1] = y;

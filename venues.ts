@@ -74,6 +74,14 @@ export function view(
   tz: number,
   fov: number,
 ) {
+  const dy = y - ty,
+    dz = z - tz;
+  if (dy >= 14 && Math.abs(x - tx) < 2 && dz > -2 && dz < dy * 0.56) {
+    const dist = Math.hypot(dy, dz);
+    const tilt = 0.54;
+    y = ty + dist * Math.cos(tilt);
+    z = tz + dist * Math.sin(tilt);
+  }
   camera.position.set(x, y, z);
   camera.lookAt(tx, ty, tz);
   camera.fov = fov;
@@ -734,20 +742,20 @@ function build(mode: Mode, root: T.Group): Frame {
       decks.flush();
     };
   }
-  const air = mode === "wings";
+  const air = false;
   const bullets = instances(root, 100, new T.SphereGeometry(1, 8, 6));
   const cases: T.Group[] = [];
   if (!air) {
-    crateHall(root, 22, 9.3);
+    crateHall(root, 31, 12.6);
     for (const [x, z] of crates) {
       const g = group(root, x, 0, z);
       pile(g, 0, 1, 0, 2.02, 2.2);
       batchRigid(g);
       cases.push(g);
     }
-    for (let j = -9; j <= 9; j += 3)
+    for (let j = -11; j <= 11; j += 3.5)
       for (const s of [-1, 1])
-        neon(root, 0xe29d4b, s * 8, 0.016, j, 0.1, 0.015, 1.9);
+        neon(root, 0xe29d4b, s * 11.2, 0.016, j, 0.1, 0.015, 1.9);
   }
   if (!air) batchRigid(root);
   const fleet = air

@@ -14,7 +14,7 @@ import {
   type TeamGame,
   ctfWalls,
   paintWalls,
-  sniperWalls,
+  sniperWalls, sniperZone, inShelter, pitch,
   tagWalls,
   kothZone,
 } from "./teamGames";
@@ -112,20 +112,24 @@ export function teamStage(game: TeamGame, root: T.Group): Frame {
     const midCircle = mesh(g, new T.RingGeometry(2.1, 2.3, 28), 0xe8e2cc, 0, 0.03, 0);
     midCircle.rotation.x = -Math.PI / 2;
     for (const s of [-1, 1]) {
-      box(g, 0x2d333d, 0, 0.55, s * 7.5, 23, 1.1, 0.4);
+      box(g, 0x2d333d, 0, 0.55, s * (pitch.side + .2), 23, 1.1, 0.4);
       // Bleachers & floodlight towers
       box(g, 0x262c38, 0, 1.4, -9.2, 24, 1.6, 2.2);
       box(g, 0x202530, s * 11.2, 3.6, -8.4, 0.3, 7.2, 0.3);
       neon(root, 0xfff0c2, s * 11.2, 7.0, -8.2, 1.4, 0.4, 0.35);
       hazeLamp(root, s * 9.5, 6.2, -6.0, 0xffe4aa, 18);
-      // Goal posts
-      neon(g, s < 0 ? RED : BLUE, s * 11.1, 1.35, -2.65, 0.25, 2.7, 0.25);
-      neon(g, s < 0 ? RED : BLUE, s * 11.1, 1.35, 2.65, 0.25, 2.7, 0.25);
-      neon(g, s < 0 ? RED : BLUE, s * 11.1, 2.7, 0, 0.25, 0.25, 5.5);
+      const { end, side, goal, post } = pitch;
+      for (const sign of [-1, 1]) {
+        box(g, 0x2d333d, s * (end + .2), .55, sign * (side + goal) / 2, .4, 1.1, side - goal);
+        glow(mesh(g, new T.CylinderGeometry(post, post, 2.7, 12), s < 0 ? RED : BLUE,
+          s * end, 1.35, sign * goal), s < 0 ? RED : BLUE);
+      }
+      neon(g, s < 0 ? RED : BLUE, s * end, 2.7, 0, post * 2, post * 2, goal * 2);
+      box(g, 0xfff5e0, s * end, .02, 0, .08, .03, goal * 2);
     }
     batchRigid(g);
     const ball = glow(
-      mesh(root, new T.IcosahedronGeometry(0.64, 1), 0xfff5e0, 0, 0.65, 0),
+      mesh(root, new T.IcosahedronGeometry(pitch.radius, 1), 0xfff5e0, 0, 0.65, 0),
       0xffcc66,
     );
     return (m, p, me, t) => {
@@ -133,8 +137,8 @@ export function teamStage(game: TeamGame, root: T.Group): Frame {
       view(0, 19.5, 13.8, 0, 0, 0.8, frame(25, 18, 23));
       const b = m.shared.ore[0];
       if (b) {
-        ball.position.set(b.x, 0.65, b.z);
-        ball.rotation.set(b.z * 1.4, t, -b.x * 1.4);
+        ball.position.set(b.x, pitch.radius, b.z);
+        ball.rotation.set(b.z / pitch.radius, 0, -b.x / pitch.radius);
       }
     };
   }
@@ -312,25 +316,25 @@ export function teamStage(game: TeamGame, root: T.Group): Frame {
   if (game === "boss_sniper") {
     const g = group(root);
     box(g, 0x3b3d47, 0, -0.4, 0, 21, 0.8, 30);
-    neon(g, 0x33ffee, 0, 0.08, -12.8, 19, 0.16, 1.4);
+    neon(g, 0x33ffee, 0, 0.08, sniperZone.exit - .4, 19, 0.16, .8);
     // High Stone Sniper Watchtower behind the extraction line
     box(g, 0x2e313d, 0, 5.5, -16.8, 4.2, 11, 4.2);
     box(g, 0x454959, 0, 11.2, -16.8, 5.2, 0.8, 5.2);
     neon(root, 0xff3322, 0, 10.6, -14.5, 1.6, 0.45, 0.25);
     for (const [wx, wz] of sniperWalls) {
-      for(const side of [-1,1]) {
-        box(g,0x302d38,wx+side*1.47,1,wz,.36,2.36,1.4);
-        neon(g,0x48dac5,wx+side*1.47,2.23,wz,.17,.23,.17);
-      }
-      box(g, 0x615552, wx, 1.0, wz, 3.2, 2.0, 1.1);
-      box(g, 0x453d3a, wx, 2.08, wz, 3.4, 0.18, 1.25);
+      const { halfWidth, depth, cover } = sniperZone;
+      box(g, 0x615552, wx, .76, wz, halfWidth * 2, 1.52, depth * 2);
+      box(g, 0x453d3a, wx, 1.58, wz, halfWidth * 2, .14, depth * 2);
+      box(g, 0x277674, wx, .025, wz + depth + cover / 2, halfWidth * 2, .04, cover);
+      for (const side of [-1, 1]) neon(g, 0x48dac5, wx + side * (halfWidth - .12), 1.69, wz, .2, .09, 1);
     }
     batchRigid(g);
     const crosshair = glow(
-      mesh(root, new T.RingGeometry(1.05, 1.5, 24), 0xff2211, 0, 0.1, 0),
+      mesh(root, new T.RingGeometry(sniperZone.radius - .22, sniperZone.radius, 32), 0xff2211, 0, 0.1, 0),
       0xff1100,
     );
     crosshair.rotation.x = -Math.PI / 2;
+    const shields = instances(root, 10);
     const laser = neon(root, 0xff2211, 0, 6, 0, 0.09, 12, 0.09);
     return (m, p, me, t) => {
       skybox(0x1b2030, 22, 62, 0xffd5a8);
@@ -343,6 +347,11 @@ export function teamStage(game: TeamGame, root: T.Group): Frame {
       const cz = (m.shared.tiles[3] ?? 0) / 100;
       crosshair.position.set(cx, 0.1, cz);
       laser.position.set(cx, 6, cz);
+      for (const q of p) if (!q.out && q.team === 1 && q.sim && inShelter(q.x,q.z)) {
+        const remaining = 1 - q.sim.clock / sniperZone.shelter;
+        if (remaining > 0) shields.add(0x33ffee, q.x, 2.2, q.z, 1.4 * remaining, .14, .2);
+      }
+      shields.flush();
     };
   }
 
@@ -361,8 +370,12 @@ export function teamStage(game: TeamGame, root: T.Group): Frame {
     }
     batchRigid(g);
     hazeLamp(root, 0, 5.5, 0, 0x9b55ff, 22);
+    const rings = instances(root, 10, new T.RingGeometry(.72,.86,24).rotateX(-Math.PI/2));
     return (m, p, me, t) => {
       skybox(0x10111b, 16, 48, 0xb8b0ff);
+      for (const q of p) if (!q.out && q.sim && (q.team === 1 ? q.sim.charge > 0 : q.sim.guard > 0))
+        rings.add(q.team === 1 ? 0x45ffcf : 0xffae33, q.x, .08, q.z, 1, 1, 1);
+      rings.flush();
       view(0, 19.5, 12.5, 0, 0, 0.6, frame(23, 17, 22));
     };
   }

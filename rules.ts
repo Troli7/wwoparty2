@@ -15,7 +15,7 @@ export const rules = {
   ],
   castle: [
     "Oblężenie",
-    "Unikaj czerwonych pól. Każdy wybuch w twoim zasięgu liczy się jako trafienie. Wygrywa gracz z najmniejszą liczbą trafień. Shift pozwala zrobić unik.",
+    "Unikaj czerwonych pól. Każde trafienie zabiera jedno z trzech żyć. Shift pozwala zrobić unik. Przetrwaj jak najdłużej!",
   ],
   mill: [
     "Tartak",
@@ -23,7 +23,7 @@ export const rules = {
   ],
   beach: [
     "Gorący ładunek",
-    "Dotknij rywala, by oddać bombę. Przekazanie nie resetuje zapalnika. Gdy licznik nad głową spadnie do zera, nosiciel odpada. Użyj zielonych portali i osłon. Zostań ostatni na wyspie.",
+    "Dotknij rywala, by oddać bombę. Przekazanie nie resetuje zapalnika. Gdy licznik nad głową spadnie do zera, nosiciel odpada. Użyj zielonych portali, piętrowych podestów (Spacja — skok) i osłon. Zostań ostatni na wyspie.",
   ],
   ice: [
     "Ostatnia kra",
@@ -108,6 +108,10 @@ export const pillars = [
   [0, 4.7],
   [0, -4.7],
 ];
+export const beachDecks = [
+  { x: -3.8, z: -3.2, rampDir: 1 },
+  { x: 3.8, z: 3.2, rampDir: -1 },
+] as const;
 export const scarves = [
   "Skóra",
   "Karmazyn",
@@ -117,11 +121,11 @@ export const scarves = [
   "Kość",
 ];
 export function light(t: number, space = 1) {
-  const a = t * 1.12 + 0.016 * t * t;
+  const a = t * 0.68 + 0.008 * t * t;
   return {
     x: 5.7 * space * Math.sin(a),
     z: 5.1 * space * Math.sin(a * 1.55),
-    r: Math.max(1.18, 2.75 - 0.044 * t),
+    r: Math.max(1.35, 2.85 - 0.032 * t),
   };
 }
 export function ripple(t: number) {

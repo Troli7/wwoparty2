@@ -17,6 +17,7 @@ import {
   scale,
   field,
   pillars,
+  beachDecks,
   light,
   ripple,
   crypt,
@@ -42,13 +43,32 @@ export function arena() {
     Rapier.ColliderDesc.cylinder(0.7, R).setTranslation(0, -0.7, 0),
   );
 
-  const obstacles = pillars.map(([x, z]) =>
-    world.createCollider(
-      Rapier.ColliderDesc.cylinder(0.85, 0.84)
-        .setTranslation(x, 0.85, z)
-        .setEnabled(false),
+  const rampAngle = Math.atan2(1.86, 2.4);
+  const obstacles = [
+    ...pillars.map(([x, z]) =>
+      world.createCollider(
+        Rapier.ColliderDesc.cylinder(0.85, 0.84)
+          .setTranslation(x, 0.85, z)
+          .setEnabled(false),
+      ),
     ),
-  );
+    ...beachDecks.flatMap(({ x, z, rampDir }) => {
+      const a = -rampDir * rampAngle;
+      return [
+        world.createCollider(
+          Rapier.ColliderDesc.cuboid(1.4, 0.14, 1.3)
+            .setTranslation(x, 1.72, z)
+            .setEnabled(false),
+        ),
+        world.createCollider(
+          Rapier.ColliderDesc.cuboid(1.52, 0.12, 0.85)
+            .setTranslation(x + rampDir * 2.6, 0.85, z)
+            .setRotation({ x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) })
+            .setEnabled(false),
+        ),
+      ];
+    }),
+  ];
   const ball = world.createRigidBody(
     Rapier.RigidBodyDesc.dynamic()
       .setTranslation(0, 0.6, 0)
@@ -317,7 +337,7 @@ export function arena() {
     const needDuel=[...plan].some(([n,s])=>n>round&&s.kind==="glove");
     const pool=games.filter(g=>!usedGames.includes(g)&&
       !(["betray","mask","court"].includes(special(round+1)??"")&&isTeamGame(g))&&
-      !(special(round+1)==="mask"&&["depot","sniper","fireflies","sanctum","ronin","sunflight","driftshaft","duel","climb","fishing","lava","corsairs","balloon","deep","rally","wings","stack","tron","bumper","curl","shield","forge","echo","lunar","bow","beach"].includes(g))&&
+      !(special(round+1)==="mask"&&["depot","sniper","fireflies","ronin","sunflight","driftshaft","duel","climb","fishing","lava","corsairs","balloon","deep","rally","stack","tron","bumper","curl","shield","forge","echo","lunar","bow","beach"].includes(g))&&
       !(needDuel&&reserve.length<=3&&reserve.includes(g)));
     return shuffle([...pool]).slice(0, count);
   }
@@ -707,39 +727,44 @@ export function arena() {
     if (game === "castle") {
       wave -= dt;
       if (wave <= 0) {
-        wave = Math.max(0.24, 0.65 - t * 0.011);
-        const batch = shuffle([...players]);
-        for (let j = 0; j < Math.max(5, Math.min(11, batch.length + 5)); j++) {
+        wave = Math.max(0.55, 1.15 - t * 0.012);
+        const batch = shuffle([...players.filter((p) => !p.out)]);
+        for (let j = 0; j < Math.max(3, Math.min(7, batch.length + 2)); j++) {
           const a = Math.random() * Math.PI * 2,
             r = Math.random() * (radius - 0.96);
           const at = batch[j]?.body.translation();
           shots.push({
             x: at
-              ? at.x + (j % 2 ? batch[j].body.linvel().x * 0.7 : 0)
+              ? at.x + (j % 2 ? batch[j].body.linvel().x * 0.55 : 0)
               : r * Math.sin(a),
             z: at
-              ? at.z + (j % 2 ? batch[j].body.linvel().z * 0.7 : 0)
+              ? at.z + (j % 2 ? batch[j].body.linvel().z * 0.55 : 0)
               : r * Math.cos(a),
-            eta: 0.98,
+            eta: 1.2,
             gun: (j + Math.floor(t)) % 6,
           });
         }
       }
+      const lost: Player[] = [];
       for (const s of shots) {
         s.eta -= dt;
         if (s.eta <= 0) {
           burst({ ...s, y: 0.25 }, 0xff4400);
           for (const p of players) {
+            if (p.out) continue;
             const a = p.body.translation();
             if (p.shield <= 0 && Math.hypot(a.x - s.x, a.z - s.z) < 1.52) {
               p.metric++;
-              p.shield = 0.65;
+              p.shield = 1.05;
               p.stun = 0.26;
+              if (p.metric >= 3) lost.push(p);
             }
           }
         }
       }
       shots = shots.filter((s) => s.eta > 0);
+      const aliveCount = players.filter((p) => !p.out).length;
+      for (const p of lost) eliminate(p, aliveCount - lost.length + 1);
     } else {
       const angle = sawAngle(t);
       for (const p of players) {
@@ -968,6 +993,9 @@ export function arena() {
               }
             }
           }
+        } else if (game === "boss_sniper") {
+          for (const p of players)
+            award(p, 1 + players.filter((q) => q.metric < p.metric).length);
         } else {
           let winTeam = 0;
           if (t1Alive > 0 && t2Alive === 0) winTeam = 1;
@@ -1044,7 +1072,7 @@ export function arena() {
       switch(game){
         case "sniper": separate(alive,roofBounds,roofCover);break;
         case "duel": separate(alive,streetBounds,duelCover);break;
-        case "depot": separate(alive,[10.4,8.4],coverMap,1.35);break;
+        case "depot": separate(alive,[14.4,11.4],coverMap,1.35);break;
         case "team_paint": separate(alive,[10.2,6.3],paintWalls);break;
         case "boss_titan": separate(alive,titanBounds,[],0,true);break;
         case "boss_dragon": separate(alive.filter(p=>p.team===1),[9.2,6.4]);
@@ -1231,9 +1259,9 @@ export function arena() {
       p.stun -= dt;
       if (p.stun > 0 || pos.y < 0.45) continue;
       const grounded =
-        pos.y < 0.72 &&
         pos.y > 0.63 &&
-        Math.abs(v.y) < 1.1 &&
+        (game === "beach" ? pos.y < 3.0 : pos.y < 0.72) &&
+        Math.abs(v.y) < 1.15 &&
         (game === "mill" || game==="pulse" ||
           game === "vault" ||
           Math.hypot(pos.x, pos.z) <= radius);
@@ -1376,7 +1404,7 @@ export function arena() {
         (taps.has("ShiftLeft") || taps.has("ShiftRight")) &&
         p.cool <= 0
       ) {
-        p.dash = 0.13;
+        p.dash = 0.21;
         p.cool = game === "beach" ? 1.45 : 0.95;
       }
       const dash = p.dash > 0,
@@ -1385,7 +1413,7 @@ export function arena() {
         const b = ball.translation(),
           near = Math.hypot(pos.x - b.x, pos.z - b.z, pos.y - b.y);
         if (near < 1.12) shooter = id;
-        if (near < 2.1 && (attack || dash)) {
+        if (near < 2.1 && attack) {
           shooter = id;
           ball.setLinvel(
             { x: Math.sin(p.face) * 17, y: 4.7, z: Math.cos(p.face) * 17 },
@@ -1417,7 +1445,7 @@ export function arena() {
       }
       if (attack) p.hit = p.bot ? 1.45 : 0.39;
       if (
-        (attack || dash) &&
+        attack &&
         (phase === "lobby" ||
           game === "ice" ||
           game === "castle" ||
@@ -1433,14 +1461,14 @@ export function arena() {
             dz = b.z - pos.z;
           if (
             Math.abs(b.y - pos.y) < 1.3 &&
-            Math.hypot(dx, dz) < (dash ? 1.28 : 1.92) &&
+            Math.hypot(dx, dz) < 1.92 &&
             dx * Math.sin(p.face) + dz * Math.cos(p.face) > -0.12
           ) {
             const soft = phase !== "lobby" && game !== "ice";
             strike(
               p,
               q,
-              soft ? (dash ? 8.5 : 7.5) : dash ? 11.5 : p.bot ? 8.5 : 11.5,
+              soft ? 7.5 : p.bot ? 8.5 : 11.5,
             );
           }
         }
@@ -1451,7 +1479,7 @@ export function arena() {
             ? 0.032
             : 0.36
           : 0.09;
-      const dashSpd = 6.8 + (p.dash / 0.13) * 4.8;
+      const dashSpd = 7.6 + (p.dash / 0.21) * 5.2;
       const goal = dash ? dashSpd : x || z ? speed : 0;
       body.setLinvel(
         {
@@ -1460,6 +1488,7 @@ export function arena() {
           y:
             (game === "mill" ||
               game === "pulse" ||
+              game === "beach" ||
               ((phase === "lobby" || game === "ice") && !p.bot)) &&
             grounded &&
             taps.has("Space")
@@ -1533,11 +1562,20 @@ export function arena() {
           );
       }
   }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
   function snapshot() {
     const custom = isEvent(game);
     const mask=special()==="mask" && (phase==="play"||phase==="countdown");
     return players.map((p) => {
       const v = custom ? null : p.body.linvel();
+      const pos = custom
+        ? { x: r2(p.sim.x), y: r2(p.sim.y), z: r2(p.sim.z) }
+        : game === "lava"
+          ? { x: r2(p.runX), y: r2(0.68 + jumpHeight(p)), z: r2(p.runZ) }
+          : (() => {
+              const t = p.body.translation();
+              return { x: r2(t.x), y: r2(t.y), z: r2(t.z) };
+            })();
       return {
         id: p.id,
         name: mask?"":p.name,
@@ -1557,17 +1595,27 @@ export function arena() {
         betBonus:p.betBonus,delta:p.delta, spectator:phase!=="council"&&!fighting(p),
         out: p.out,
         gain: p.gain,
-        sim: custom ? p.sim : undefined,
-        ...(custom
-          ? { x: p.sim.x, y: p.sim.y, z: p.sim.z }
-          : game === "lava"
-            ? { x: p.runX, y: 0.68 + jumpHeight(p), z: p.runZ }
-            : p.body.translation()),
-        metric: p.metric,
-        finishTime: p.finishTime,
-        boost: p.boost,
-        cool: p.cool,
-        speed: custom
+        sim: custom
+          ? {
+              ...p.sim,
+              x: r2(p.sim.x),
+              y: r2(p.sim.y),
+              z: r2(p.sim.z),
+              vx: r2(p.sim.vx),
+              vy: r2(p.sim.vy),
+              angle: r2(p.sim.angle),
+              charge: r2(p.sim.charge),
+              delay: r2(p.sim.delay),
+              guard: r2(p.sim.guard),
+              clock: r2(p.sim.clock),
+            }
+          : undefined,
+        ...pos,
+        metric: r2(p.metric),
+        finishTime: r2(p.finishTime),
+        boost: r2(p.boost),
+        cool: r2(p.cool),
+        speed: r2(custom
           ? p.keys.size || p.bot
             ? 4
             : 0
@@ -1577,12 +1625,12 @@ export function arena() {
               : p.boost > 0
                 ? 8
                 : 5
-            : Math.hypot(v!.x, v!.z),
-        face: p.face,
-        stun: p.stun,
-        tumble:p.stun>0?p.tumble:0,
-        dash: p.dash,
-        punch: Math.max(0, 1 - ((p.bot ? 1.45 : 0.39) - p.hit) * 5),
+            : Math.hypot(v!.x, v!.z)),
+        face: r2(p.face),
+        stun: r2(p.stun),
+        tumble: p.stun > 0 ? r2(p.tumble) : 0,
+        dash: r2(p.dash),
+        punch: r2(Math.max(0, 1 - ((p.bot ? 1.45 : 0.39) - p.hit) * 5)),
       };
     });
   }
