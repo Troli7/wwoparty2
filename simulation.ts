@@ -9,6 +9,7 @@ import { isCoreTeamGame, spawnTeam, simulateTeam } from "./teamGames";
 import { isGrand, spawnGrand, simulateGrand } from "./grandGames";
 import { isParty, spawnParty, simulateParty } from "./partyGames";
 import { isPartyTeam, spawnPartyTeam, simulatePartyTeam } from "./partyTeamGames";
+import { isAction, spawnAction, simulateAction } from "./actionGames";
 import { getCrates, barriers } from "./events";
 import {
   type EventId,
@@ -103,6 +104,7 @@ export function pilot(game: EventId, i: number, n: number, team = 0, sideSize = 
   if (isGrand(game)) spawnGrand(game, s, i, n);
   if (isParty(game)) spawnParty(game, s, i, n);
   if (isPartyTeam(game)) spawnPartyTeam(game, s, team, i, n, sideSize);
+  if (isAction(game)) spawnAction(game, s, i, n);
   return s;
 }
 export type Driver = {
@@ -145,6 +147,7 @@ export function simulate<P extends Driver>(
   if (isGrand(game)) return simulateGrand(game, players, shots, t, seed, field, fx);
   if (isParty(game)) return simulateParty(game, players, shots, t, seed, field, fx);
   if (isPartyTeam(game)) return simulatePartyTeam(game, players, shots, t, seed, field, fx);
+  if (isAction(game)) return simulateAction(game, players, shots, t, seed, field, fx);
   const air = false;
   for (const p of players) {
     const s = p.sim;

@@ -13,6 +13,7 @@ import { isTeamGame, isBossGame } from "./teamGames";
 import { isFpp, volley } from "./fpp";
 import { isGrand } from "./grandGames";
 import { isParty, keyboardWord } from "./partyGames";
+import { isAction } from "./actionGames";
 import { updateDalgonaUi, hideDalgonaUi } from "./dalgonaUi";
 import { guides, tips, isEvent, colors as eventColors } from "./events";
 import { crypt } from "./rules";
@@ -825,6 +826,12 @@ function eventScore(p: State[number], m: Match) {
     if (m.game === "team_bomb")
       return `${m.shared.tiles[31 + p.team] ?? 0}`;
     return `${Math.round(m.shared.tiles[p.team - 1] ?? 0)}`;
+  }
+  if (isAction(m.game)) {
+    if (m.game === "derby") return s.hp + "♥ · " + s.points + " ×";
+    if (m.game === "sky_drop") return s.points + " · " + s.hp + "♥";
+    if (m.game === "train_heist") return s.points + " zł · " + s.hp + "♥";
+    return s.hp + "♥";
   }
   if (isParty(m.game)) {
     if(m.game==="smuggle")return s.points+" pkt";
@@ -2360,6 +2367,29 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
           fill = pair / 10;
           break;
         }
+        case "train_heist":
+          text = `NAPAD NA POCIĄG  •  ${"♥".repeat(Math.max(0, s.hp))}  •  ZŁOTO ${s.points}  •  ${s.charge > 0 ? "SCHYLENIE" : "SPACJA SKOK · SHIFT SCHYL"}`;
+          break;
+        case "sinking_ship":
+          text = `TONĄCY LINIOWIEC  •  ${"♥".repeat(Math.max(0, s.hp))}  •  WSPINAJ SIĘ W GÓRĘ POKŁADU!`;
+          break;
+        case "sky_drop": {
+          const t = m.shared.tiles;
+          const wave = t[0] ?? 1, rem = (t[1] ?? 0) / 10, open = t[3] ?? 0;
+          text = open
+            ? "OTWARCIE SPADOCHRONÓW!"
+            : `FALA ${wave}/3  •  ${s.origin === 1 ? "✓ MASZ SPADOCHRON!" : "ZŁAP LUB UKRADNIJ (LPM)!"}  •  ${rem.toFixed(1)} s  •  ${"♥".repeat(Math.max(0, s.hp))}`;
+          fill = Math.min(1, Math.max(0, rem / 16));
+          break;
+        }
+        case "derby":
+          text = `DERBY  •  PANCERZ ${"◆".repeat(Math.max(0, s.hp))}  •  TRAFIENIA ${s.points}  •  SHIFT NITRO`;
+          fill = Math.max(0, 1 - p.cool / 2.2);
+          break;
+        case "demolition":
+          text = `WYBURZANIE  •  ${"♥".repeat(Math.max(0, s.hp))}  •  LPM DYNAMIT · SPACJA SKOK`;
+          fill = Math.max(0, 1 - s.clock / 1.4);
+          break;
         case "team_penalty": {
           const t = m.shared.tiles;
           const rG = t[0] ?? 0, bG = t[1] ?? 0, rK = t[2] ?? 0, bK = t[3] ?? 0;
@@ -2710,7 +2740,7 @@ renderer.setAnimationLoop((now) => {
     }
     if (
       mode &&
-      ["deep", "rally", "stack", "tron", "bumper", "fishing", "balloon","corsairs"].includes(mode)
+      ["deep", "rally", "stack", "tron", "bumper", "derby", "fishing", "balloon","corsairs"].includes(mode)
     ) {
       m.root.visible = m.marker.visible = false;
       m.label.hidden = true;

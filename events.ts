@@ -30,6 +30,12 @@ import {
   partyTeamTips,
   partyTeamControls,
 } from "./partyTeamGames";
+import {
+  actionRules,
+  actionTimes,
+  actionTips,
+  actionControls,
+} from "./actionGames";
 export const events = {
   supper:["Ostatnia Wieczerza","Trzy próby po 45 sekund. Uciekaj przez bramy, utrzymaj się na pękającym stole, a potem zdobądź koronę na szczycie wieży. Liczy się suma punktów z trzech prób."],
   ...festival,
@@ -39,6 +45,7 @@ export const events = {
   ...fppRules,
   ...partyRules,
   ...partyTeamRules,
+  ...actionRules,
   traffic: [
     "Godzina szczytu",
     "Przenieś przesyłkę przez sześć pasów ruchu do złotej strefy. Po dostawie zawróć. Wygrywa największa liczba dostaw, potem dystans do celu.",
@@ -75,6 +82,7 @@ export const guides: Record<EventId, [string, string][]> = {
   ...fppControls,
   ...partyControls,
   ...partyTeamControls,
+  ...actionControls,
   traffic: [
     ["WASD", "Bieg"],
     ["Shift", "Zryw"],
@@ -112,6 +120,7 @@ export const tips = {
   ...fppTips,
   ...partyTips,
   ...partyTeamTips,
+  ...actionTips,
   traffic: "Po uderzeniu wracasz na chodnik. Użyj LPM lub Shift, by zepchnąć rywali pod koła!",
   stack:
     "Lina kołysze się coraz szybciej. Nie czekaj zbyt długo, po 3,2 s chwytak sam puści.",
@@ -132,6 +141,7 @@ export const duration = {
   ...fppTimes,
   ...partyTimes,
   ...partyTeamTimes,
+  ...actionTimes,
   traffic: 52,
   stack: 48,
   depot: 60,

@@ -15,6 +15,8 @@ import { isParty } from "./partyGames";
 import { partyStage } from "./partyArt";
 import { isPartyTeam } from "./partyTeamGames";
 import { partyTeamStage } from "./partyTeamArt";
+import { isAction } from "./actionGames";
+import { actionStage } from "./actionArt";
 import { barriers as barrierLayout, getCrates } from "./events";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -226,6 +228,7 @@ function build(mode: Mode, root: T.Group): Frame {
   if (isGrand(mode)) return grandStage(mode, root);
   if (isParty(mode)) return partyStage(mode, root);
   if (isPartyTeam(mode)) return partyTeamStage(mode, root);
+  if (isAction(mode)) return actionStage(mode, root);
   if (mode === "vault") {
     const tiles = Array.from({ length: 48 }, (_, i) => {
       const x = ((i % 8) - 3.5) * 2.2,

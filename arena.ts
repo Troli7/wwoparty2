@@ -28,6 +28,7 @@ import { paintWalls,isTeamGame, isCoreTeamGame, initTeamBoard, assignTeams } fro
 import { duelCover,isGrand, initGrandBoard } from "./grandGames";
 import { isParty, initPartyBoard } from "./partyGames";
 import { isPartyTeam, initPartyTeamBoard } from "./partyTeamGames";
+import { isAction, initActionBoard } from "./actionGames";
 import { barriers, getCrates } from "./events";
 import { pilot, simulate, type Shot } from "./simulation";
 import { isEvent } from "./events";
@@ -607,7 +608,9 @@ export function arena() {
             ? initPartyBoard(seed, game)
             : isPartyTeam(game)
               ? initPartyTeamBoard(seed, game)
-              : initBoard(seed, game, active.length);
+              : isAction(game)
+                ? initActionBoard(seed, game)
+                : initBoard(seed, game, active.length);
     layout = barriers(seed);
     coverMap = getCrates(seed);
     ball.setEnabled(false);

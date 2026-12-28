@@ -403,6 +403,8 @@ const metalSurface = new Set([
   "team_bomb",
   "sniper",
   "keyboard",
+  "train_heist",
+  "demolition",
 ]);
 const sandSurface = new Set([
   "beach",
@@ -410,6 +412,7 @@ const sandSurface = new Set([
   "soccer",
   "ctf",
   "team_penalty",
+  "derby",
 ]);
 let lastStepAt = 0;
 export function stepSound(game: string, speed: number, now: number) {
@@ -765,6 +768,9 @@ const styleOf: Record<string, Style> = {
   hotfloor: "rush",
   iceberg: "rush",
   boulder: "rush",
+  train_heist: "rush",
+  sky_drop: "rush",
+  derby: "rush",
   // Twilight western / heist groove
   duel: "western",
   team_heist: "western",
@@ -796,6 +802,8 @@ const styleOf: Record<string, Style> = {
   blind_maze: "tension",
   dalgona: "tension",
   glass_bridge: "tension",
+  sinking_ship: "tension",
+  demolition: "tension",
   watch: "tension",
   beach: "tension",
   team_bomb: "tension",
