@@ -12,6 +12,7 @@ import {
 } from "./venues";
 import {
   type PartyGame, ports,
+  glassBalconies, glassFinishZ, glassLaneX, glassPairs, glassPaneCenter, glassPaneD, glassPaneW,
   spotlightCrates,
   spotlightBeam,
   mazeWalls,
@@ -31,7 +32,201 @@ function arenaCamera({ x, z }: { x: number; z: number }) {
   view(0, 3 * z, 1.65 * z, 0, 0, .1 * z, frame(2 * x + 5, 2 * z + 4, 2.85 * z));
 }
 
+function glassHall(root: T.Group): Frame {
+  const hall = group(root), pink = 0xe034d4, gold = 0xffd95a;
+  const [start, finish] = glassBalconies;
+  const length = start.far - finish.near, mid = (start.far + finish.near) / 2;
+  const bulbs: [number, number, number, number, number][] = [];
+  const lamp = (x: number, y: number, z: number, r = .085, color = 0xffe6a3) =>
+    bulbs.push([x, y, z, r, color]);
+
+  for (const sign of [-1, 1]) {
+    // Pleated velvet, with scalloped gold swags between the light strings.
+    const velvet = new T.PlaneGeometry(72, 42, 576, 2);
+    const pos = velvet.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i);
+      pos.setZ(i, .29 * Math.sin(u * 5.24) + .09 * Math.sin(u * 10.48));
+    }
+    velvet.computeVertexNormals();
+    mesh(hall, velvet, 0x810928, sign * 13.5, 0, mid).rotation.y = -sign * Math.PI / 2;
+    for (let j = -6; j <= 6; j++) {
+      const z = mid + j * 6;
+      box(hall, 0x9a5c28, sign * 12.98, 0, z, .065, 36, .065);
+      for (let i = -36; i <= 36; i++) lamp(sign * 12.88, i * .5, z, .105);
+      if (j < 6) for (let i = 1; i < 20; i++) {
+        const dip = Math.sin(i * Math.PI / 20);
+        lamp(sign * 12.84, 6 - 2 * dip, z + i * .3, .075, gold);
+      }
+    }
+    for (const edge of [-1, 1]) {
+      const x = sign * (glassLaneX + edge * glassPaneW / 2);
+      box(hall, 0x38445b, x, -.28, mid, .18, .42, length);
+      neon(hall, pink, x, -.055, mid, .12, .055, length);
+      if (edge > 0) for (let z = start.far; z > finish.near; z -= .34)
+        lamp(x + sign * .095, -.04, z, .077, 0xfff2d3);
+    }
+    for (let j = 0; j < 5; j++) {
+      const z = -4 - j * 11 + sign * 2;
+      const top = new T.Vector3(sign * 10, 14, z);
+      const base = new T.Vector3(-sign * 4, -9, z - 7);
+      const axis = top.clone().sub(base);
+      const cone = new T.ConeGeometry(3.8, axis.length(), 20, 1, true);
+      const colors = [], vertices = cone.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const a = vertices.getY(i) > 0 ? 1 : 0;
+        colors.push(a, a, a);
+      }
+      cone.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+      const beam = new T.Mesh(cone, new T.MeshBasicMaterial({
+        color: 0xc6deff, transparent: true, opacity: .14, vertexColors: true,
+        depthWrite: false, blending: T.AdditiveBlending, fog: false,
+      }));
+      beam.position.lerpVectors(top, base, .5);
+      beam.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis.normalize());
+      root.add(beam);
+      lamp(top.x, top.y, top.z, .34, 0xe8faff);
+    }
+  }
+  for (let i = 0; i < length / .36; i++)
+    neon(hall, i % 2 ? 0x44ff66 : gold, 0, -.38, start.far - i * .36, 1.13, .07, .095);
+
+  for (const { near, far, half } of glassBalconies) {
+    const z = (near + far) / 2, depth = near - far;
+    box(hall, 0x431038, 0, -.62, z, half * 2, 1.18, depth);
+    box(hall, 0x9d1441, 0, -.03, z, half * 2, .06, depth);
+    for (const side of [-1, 1]) {
+      for (const inset of [.16, .37])
+        neon(hall, gold, side * (half - inset), .008, z, .05, .016, depth);
+      const x = side * (half - .28);
+      for (let i = 0; i <= 4; i++) {
+        const pz = far + .28 + (depth - .56) * i / 4;
+        box(hall, 0xbb7728, x, .46, pz, .18, .94, .18);
+        lamp(x, 1.04, pz, .155);
+      }
+      neon(hall, pink, x, .78, z, .12, .12, depth - .56);
+    }
+    for (const edge of [near, far]) {
+      neon(hall, gold, 0, -.14, edge, half * 2, .07, .09);
+      neon(hall, pink, 0, -.68, edge, half * 2, .09, .09);
+      for (let x = -half + .2; x < half; x += .32) lamp(x, -.41, edge, .095);
+    }
+  }
+  for (const side of [-1, 1]) {
+    box(hall, 0x9b1740, side * 3.6, 1.65, glassFinishZ, .72, 3.3, .64);
+    for (const r of [3.25, 3.95]) neon(hall, r < 3.5 ? pink : gold, side * r, 1.65, glassFinishZ + .33, .09, 3.3, .08);
+    for (let i = 0; i < 10; i++) lamp(side * 3.6, i * .33, glassFinishZ + .36, .12);
+  }
+  for (const r of [3.25, 3.6, 3.95]) {
+    const arch = mesh(hall, new T.TorusGeometry(r, r === 3.6 ? .34 : .07, 8, 48, Math.PI),
+      r === 3.6 ? 0x9b1740 : r < 3.5 ? pink : gold, 0, 3.3, glassFinishZ);
+    if (r !== 3.6) glow(arch, arch.material.color.getHex());
+  }
+  for (let i = 0; i <= 36; i++) {
+    const a = i * Math.PI / 36;
+    lamp(3.6 * Math.cos(a), 3.3 + 3.6 * Math.sin(a), glassFinishZ + .36, .12);
+  }
+  batchRigid(hall);
+  const obj = new T.Object3D(), tint = new T.Color();
+  const lights = new T.InstancedMesh(new T.SphereGeometry(1, 7, 5), new T.MeshBasicMaterial(), bulbs.length);
+  bulbs.forEach(([x, y, z, radius, color], i) => {
+    obj.position.set(x, y, z);
+    obj.scale.setScalar(radius);
+    obj.updateMatrix();
+    lights.setMatrixAt(i, obj.matrix);
+    lights.setColorAt(i, tint.setHex(color));
+  });
+  root.add(lights);
+
+  const count = glassPairs * 2, perPane = 22;
+  const centers = Array.from({ length: count }, (_, i) => glassPaneCenter(i >> 1, i % 2 ? 1 : 0));
+  const panes = new T.InstancedMesh(new T.BoxGeometry(glassPaneW, .09, glassPaneD),
+    new T.MeshStandardMaterial({ color: 0x7ae6f5, transparent: true, opacity: .42,
+      roughness: .12, metalness: .25, depthWrite: false }), count);
+  const borders = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial({ color: 0xa2f8ff }), count * 4);
+  const shards = new T.InstancedMesh(new T.TetrahedronGeometry(1),
+    new T.MeshBasicMaterial(), count * perPane);
+  for (const pool of [panes, borders, shards]) {
+    pool.frustumCulled = false;
+    pool.count = 0;
+    pool.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    root.add(pool);
+  }
+  const brokeAt = new Float64Array(count).fill(-1);
+  const bits = Array.from({ length: count * perPane }, (_, i) => ({
+    x: (roll(i, 1) - .5) * glassPaneW, z: (roll(i, 2) - .5) * glassPaneD,
+    up: roll(i, 3) * 3.8, spin: roll(i, 4) * 16 - 8, size: .09 + roll(i, 5) * .19,
+  }));
+  let camZ = 0, camX = 0, lastTime = Infinity, mask = -1;
+  let localId: number | undefined;
+  return (m, players, me, t, dt) => {
+    skybox(0x09050f, 18, 86, 0xffd6b0);
+    // venues substitutes the first survivor for me once the local player is out.
+    const reset = t < lastTime;
+    if (reset || t === 0) localId = me.id;
+    const spectating = me.out || me.id !== localId;
+    let target = me;
+    if (spectating) for (const q of players)
+      if (!q.out && (target.out || q.z < target.z)) target = q;
+    lastTime = t;
+    const blend = reset ? 1 : 1 - Math.exp(-dt * (spectating ? 4 : 10));
+    camZ += (target.z - camZ) * blend;
+    camX += (target.x - camX) * blend;
+    view(camX * .42, 4.6, camZ + 7.4, camX * .22, .7, camZ - 14, 62);
+
+    let nextMask = 0;
+    for (let i = 0; i < count; i++) if (m.shared.tiles[i] === 1) nextMask |= 1 << i;
+    if (reset || mask !== nextMask) {
+      panes.count = borders.count = 0;
+      obj.rotation.set(0, 0, 0);
+      centers.forEach(({ x, z }, i) => {
+        if (nextMask & (1 << i)) {
+          if (reset || !(mask & (1 << i))) brokeAt[i] = t;
+          return;
+        }
+        brokeAt[i] = -1;
+        obj.position.set(x, -.045, z);
+        obj.scale.setScalar(1);
+        obj.updateMatrix();
+        panes.setMatrixAt(panes.count++, obj.matrix);
+        for (const side of [-1, 1]) {
+          obj.position.set(x, -.01, z + side * glassPaneD / 2);
+          obj.scale.set(glassPaneW, .032, .034);
+          obj.updateMatrix();
+          borders.setMatrixAt(borders.count++, obj.matrix);
+          obj.position.set(x + side * glassPaneW / 2, -.01, z);
+          obj.scale.set(.034, .032, glassPaneD);
+          obj.updateMatrix();
+          borders.setMatrixAt(borders.count++, obj.matrix);
+        }
+      });
+      panes.instanceMatrix.needsUpdate = borders.instanceMatrix.needsUpdate = true;
+      mask = nextMask;
+    }
+    shards.count = 0;
+    for (let i = 0; i < count; i++) {
+      const age = t - brokeAt[i];
+      if (brokeAt[i] < 0 || age >= 1.1) continue;
+      const { x, z } = centers[i];
+      for (let j = 0; j < perPane; j++) {
+        const bit = bits[i * perPane + j], size = bit.size * Math.min(1, (1.1 - age) * 4);
+        obj.position.set(x + bit.x * (1 + age), age * (bit.up - 11 * age), z + bit.z * (1 + age));
+        obj.rotation.set(age * bit.spin, j + age * 5, age * 9);
+        obj.scale.set(size, size * .16, size * 1.6);
+        obj.updateMatrix();
+        shards.setColorAt(shards.count, tint.setHex(Math.sin(j + age * bit.spin * 3) > .65 ? 0xffffff : 0x73ddff));
+        shards.setMatrixAt(shards.count++, obj.matrix);
+      }
+    }
+    if (shards.count) {
+      shards.instanceMatrix.needsUpdate = true;
+      shards.instanceColor!.needsUpdate = true;
+    }
+  };
+}
+
 export function partyStage(game: PartyGame, root: T.Group): Frame {
+  if (game === "glass_bridge") return glassHall(root);
   if(game==="smuggle"||game==="corsairs"){
     const sea=game==="corsairs", quay=group(root);
     const edgeX=sea?seaArena.x+1.35:10.75, edgeZ=sea?seaArena.z+1.35:7.7;

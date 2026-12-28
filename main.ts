@@ -846,6 +846,10 @@ function eventScore(p: State[number], m: Match) {
         : p.out
           ? "💥"
           : Math.min(100, Math.round(s.progress)) + "%";
+    if (m.game === "glass_bridge") {
+      const pair = Math.max(0, Math.min(10, Math.floor((-p.z - 1.8) / 4.8) + 1));
+      return p.finishTime ? p.finishTime.toFixed(1) + " s" : p.out ? "💥" : pair + "/10";
+    }
     if(m.game==="roulette")return s.hp+"♥";
     if (m.game === "seesaw") return p.out ? "×" : "✓";
     if (m.game === "spotlight") return s.points + " 🔑";
@@ -2345,6 +2349,17 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
                 : `DALGONA  •  ${Math.min(100, Math.round(s.progress))}%  •  ${"♥".repeat(Math.max(0, s.hp))}`;
           fill = m.elapsed < 5 ? (5 - m.elapsed) / 5 : Math.min(1, Math.max(0, s.progress / 100));
           break;
+        case "glass_bridge": {
+          const pair = Math.max(0, Math.min(10, Math.floor((-p.z - 1.8) / 4.8) + 1));
+          const brokenCount = m.shared.tiles.slice(0, 20).filter((v) => v === 1).length;
+          if (brokenCount > lastGlassBroken && m.elapsed > 0.2) sfx("glass");
+          lastGlassBroken = brokenCount;
+          text = p.finishTime
+            ? `✓ PRZESZEDŁEŚ MOST! (${p.finishTime.toFixed(1)} s)`
+            : `SZKLANY MOST  •  PARA ${pair} / 10  •  SPACJA SKOK · LPM PCHNIĘCIE`;
+          fill = pair / 10;
+          break;
+        }
         case "team_penalty": {
           const t = m.shared.tiles;
           const rG = t[0] ?? 0, bG = t[1] ?? 0, rK = t[2] ?? 0, bK = t[3] ?? 0;
@@ -2425,6 +2440,7 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
       btn.classList.toggle("picked", cur === idx),
     );
   }
+  if (m?.phase !== "play") lastGlassBroken = 0;
   if (m?.phase === "play" && m.game === "dalgona" && !paused) {
     updateDalgonaUi(
       true,
@@ -2471,6 +2487,7 @@ for (const [zone, label, cls] of penaltyDefs) {
 }
 $("#hud").append(penaltyPad);
 const point = new T.Vector3();
+let lastGlassBroken = 0;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const focusPoint=new T.Vector3(),upAxis=new T.Vector3(0,1,0);
 const lanes=new Map<number,number>();

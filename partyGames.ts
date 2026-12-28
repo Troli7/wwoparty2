@@ -5,6 +5,7 @@ import { roll, board } from "./festival";
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 
 export const partyRules = {
+  glass_bridge: ["Szklany Most", "10 par szklanych szyb nad przepaścią — w każdej parze jedna jest hartowana, a druga pęka pod ciężarem! Skacz Spacją, przepychaj rywali LPM i dotrzyj na drugą stronę zanim minie 90 sekund!"],
   corsairs:["Korsarze Mgły","Zatop konkurencję! Obracaj okręt, strzelaj z dziobu i zbieraj skrzynie naprawcze. Uważaj na odrzut oraz wir w centrum."],
   smuggle:["Skarb przypływu","Zbieraj kryształy i zanoś je do świecącej przystani. Co 10 sekund zmienia się port. Cios wybija ładunek, a ciężki worek spowalnia."],
   seesaw: [
@@ -53,6 +54,7 @@ export type PartyGame = keyof typeof partyRules;
 export const isParty = (g: string): g is PartyGame => Object.hasOwn(partyRules, g);
 
 export const partyTimes: Record<PartyGame, number> = {
+  glass_bridge: 90,
   corsairs: 60, smuggle: 55,
   seesaw: 55,
   spotlight: 55,
@@ -70,6 +72,7 @@ export const partyTimes: Record<PartyGame, number> = {
 };
 
 export const partyControls: Record<PartyGame, [string, string][]> = {
+  glass_bridge: [["WASD", "Ruch"], ["Spacja", "Skok na szybę"], ["LPM", "Pchnięcie"]],
   corsairs:[["A / D","Ster"],["W / S","Żagle / hamulec"],["LPM","Armata"],["Shift","Podmuch"]],
   smuggle:[["WASD","Bieg"],["LPM","Cios"],["Shift","Zryw"]],
   seesaw: [
@@ -125,6 +128,7 @@ export const partyControls: Record<PartyGame, [string, string][]> = {
 };
 
 export const partyTips: Record<PartyGame, string> = {
+  glass_bridge: "Zła szyba pęka i zostawia dziurę — druga w parze jest wtedy bezpieczna! Pchnij rywala LPM na nieznaną taflę. Po 90 s pękają wszystkie szyby naraz!",
   corsairs:"Masz 5 punktów kadłuba. Zielone skrzynie naprawiają jeden. Przy remisie liczą się trafienia.",
   smuggle:"Worek mieści 4 kryształy. Dostawa pełnego worka daje dodatkowe 2 pkt. Niezłożony ładunek przepada.",
   seesaw: "Im więcej osób stanie na jednej stronie, tym szybciej zsuwa się cała kładka!",
@@ -141,6 +145,26 @@ export const partyTips: Record<PartyGame, string> = {
   balloon: "Filary zatrzymują lotki. LPM przebija balony, a Shift służy wyłącznie do uniku.",
   maze: "Po 8,5 s pościgu Minotaur odpoczywa przez 2 s. Gdy świeci złoty krąg, możesz bezpiecznie przebiec obok!",
 };
+
+export const glassPairs = 10, glassStep = 4.8, glassStartZ = 2, glassFirstZ = -4.2,
+  glassFinishZ = -51.2, glassLaneX = 1.9, glassPaneW = 2.6, glassPaneD = 3.2;
+export const glassBalconies = [
+  { near: 5.2, far: -1, half: 4.6 },
+  { near: glassFinishZ + 2.4, far: glassFinishZ - 5.5, half: 5 },
+];
+export function glassBridgeSafe(seed: number): number[] {
+  return Array.from({ length: glassPairs }, (_, i) => Number(roll(seed, 931 + i) >= .5));
+}
+export function glassPaneCenter(pair: number, side: 0 | 1) {
+  return { x: side === 0 ? -glassLaneX : glassLaneX, z: glassFirstZ - pair * glassStep };
+}
+function glassPaneAt(x: number, z: number) {
+  const pair = Math.round((glassFirstZ - z) / glassStep);
+  if (pair < 0 || pair >= glassPairs) return -1;
+  const side = x < 0 ? 0 : 1, c = glassPaneCenter(pair, side);
+  return Math.abs(x - c.x) <= glassPaneW / 2 + .12 && Math.abs(z - c.z) <= glassPaneD / 2 + .12
+    ? pair * 2 + side : -1;
+}
 
 export const spotlightCrates = [
   [-4.8, -3.4],
@@ -321,6 +345,10 @@ export function clockGears(seed: number, t: number) {
 export const ports=[[0,-6.2],[8.6,0],[0,6.2],[-8.6,0]];
 export function initPartyBoard(seed: number, g: PartyGame) {
   const b = board();
+  if (g === "glass_bridge") {
+    b.tiles = Array(21).fill(0);
+    return b;
+  }
   if (g === "dalgona") {
     b.tiles = [0];
     return b;
@@ -398,7 +426,14 @@ export function spawnParty(g: PartyGame, s: Driver["sim"], i: number, n: number)
   s.origin = 0;
   s.levels = [];
 
-  if (g === "dalgona") {
+  if (g === "glass_bridge") {
+    const cols = Math.min(5, n), row = Math.floor(i / cols);
+    s.x = (i % cols - (Math.min(cols, n - row * cols) - 1) / 2) * 1.7;
+    s.z = glassStartZ - .6 + row * 2.8;
+    s.angle = Math.PI;
+    s.guard = 0;
+    s.hp = 1;
+  } else if (g === "dalgona") {
     const { x, side, tableZ } = dalgonaSeat(i);
     s.x = x;
     s.z = tableZ + side * 1.65;
@@ -506,6 +541,123 @@ export function simulateParty<P extends Driver>(
 ) {
   const held = (p: P, k: string, a: string) =>
     Number(p.keys.has(k) || p.keys.has(a));
+
+  if (game === "glass_bridge") {
+    const safe = glassBridgeSafe(seed);
+    const shatter = (i: number) => {
+      if (b.tiles[i]) return;
+      b.tiles[i] = 1;
+      fx({ ...glassPaneCenter(i >> 1, i % 2 ? 1 : 0), y: .4 }, 0x8ef5ff);
+    };
+    if (t >= 89.2 && !b.tiles[20]) {
+      for (let i = 0; i < 20; i++) shatter(i);
+      b.tiles[20] = 1;
+    }
+    for (const p of players) {
+      const s = p.sim;
+      if (p.out || s.hp <= 0 || p.finishTime) continue;
+      s.clock -= dt;
+      let dx = held(p, "KeyD", "ArrowRight") - held(p, "KeyA", "ArrowLeft");
+      let dz = held(p, "KeyS", "ArrowDown") - held(p, "KeyW", "ArrowUp");
+      let jump = p.taps.has("Space"), shove = p.taps.has("KeyF");
+      if (p.bot) {
+        // progress is the next pair. Commit to one landing spot until touchdown.
+        const k = s.progress, ai = seed + p.id * 179;
+        const finish = k >= glassPairs;
+        const center = glassPaneCenter(k, 0);
+        let tx = s.x, tz = glassFinishZ;
+        jump = shove = false;
+        if (!finish) {
+          if (!s.fall) {
+            let known = b.tiles[2*k] ? 1 : b.tiles[2*k+1] ? 0 : -1;
+            if (known < 0) for (const q of players) {
+              if (q.out || q.sim.fall || q.sim.hp <= 0 || q === p) continue;
+              const i = glassPaneAt(q.sim.x, q.sim.z);
+              if ((i >> 1) === k) known = i % 2;
+            }
+            s.points = known >= 0 ? known : Number(roll(ai, 80+k) < .5);
+            // Launch near the inner corner so diagonal jumps also fit the arc.
+            tx = (k ? Math.sign(s.x) : s.points ? 1 : -1) * .98;
+            tz = k ? center.z + glassStep - 1.24 : -.65;
+            if (Math.hypot(tx - s.x, tz - s.z) < .12) {
+              s.delay += dt;
+              s.angle = Math.PI;
+              shove = known < 0 && s.delay < .15 && roll(ai, 120+k) < .22;
+              jump = known >= 0 || s.delay >= .6 + .8 * roll(ai, 160+k);
+            }
+          }
+          if (jump || s.fall) {
+            tx = s.points ? 1.04 : -1.04;
+            tz = center.z + .75;
+          }
+        }
+        dx = (tx - s.x) / (5.5 * dt);
+        dz = (tz - s.z) / (5.5 * dt);
+        if (!jump && !s.fall && Math.hypot(dx, dz) < 1.25) dx = dz = 0;
+      }
+      const speed = 5.5 / Math.max(1, Math.hypot(dx, dz));
+      if (dx || dz) s.angle = Math.atan2(dx, dz);
+      if (shove && s.clock <= 0 && s.y >= .68) {
+        s.clock = .85;
+        const ax = Math.sin(s.angle), az = Math.cos(s.angle);
+        for (const q of players) {
+          const r = q.sim;
+          if (p === q || q.out || q.finishTime || r.hp <= 0 || Math.abs(r.y - s.y) > 1.2) continue;
+          const x = r.x - s.x, z = r.z - s.z, d = Math.hypot(x, z);
+          if (d > 2 || x * ax + z * az <= .4 * d) continue;
+          r.vx = 11.5 * ax;
+          r.origin = 11.5 * az;
+          fx({ x: r.x, y: r.y + .4, z: r.z }, 0xffdc42);
+        }
+      }
+      if (jump && !s.fall && s.y === .68 && s.vy === 0) {
+        s.fall = true;
+        s.vy = 7.8; // 42 ticks at 22 m/s², 3.85 m at full speed
+      }
+      // Separate steering velocity from the decaying push impulse.
+      const blend = p.bot ? 1 : .38;
+      s.charge += (dx * speed - s.charge) * blend;
+      s.guard += (dz * speed - s.guard) * blend;
+      s.x += (s.charge + s.vx) * dt;
+      s.z += (s.guard + s.origin) * dt;
+      s.vx *= .91;
+      s.origin *= .91;
+      const prevY = s.y;
+      s.vy -= 22 * dt;
+      s.y += s.vy * dt;
+      // Only crossing the floor from above can catch a player.
+      if (prevY >= .68 && s.y <= .68 && s.vy <= 0) {
+        const balcony = glassBalconies.findIndex(a => s.z >= a.far && s.z <= a.near && Math.abs(s.x) <= a.half);
+        let supported = balcony >= 0;
+        if (balcony === 1) {
+          p.finishTime = t;
+          fx(s, 0xffdc42);
+        } else if (!supported) {
+          const i = glassPaneAt(s.x, s.z);
+          if (i >= 0 && b.tiles[i] === 0) {
+            supported = safe[i >> 1] === i % 2;
+            if (!supported) shatter(i);
+            else if (s.fall) {
+              s.progress = (i >> 1) + 1;
+              s.delay = 0;
+            }
+          }
+        }
+        s.fall = !supported;
+        if (supported) {
+          s.y = .68;
+          s.vy = 0;
+        }
+      }
+      if (s.y < -4.5) {
+        s.hp = 0;
+        fx(s, 0x8ef5ff);
+      }
+      p.face = s.angle;
+      p.metric = p.finishTime > 0 ? p.finishTime : 1000 + s.z;
+    }
+    return players.filter(p => p.sim.hp <= 0);
+  }
 
   if (game === "dalgona") {
     b.tiles[0] = Number(t >= 5);

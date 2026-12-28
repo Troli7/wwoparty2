@@ -1142,7 +1142,7 @@ export function arena() {
     const t2Alive = isTeam ? alive.filter((p) => p.team === 2).length : 0;
     const roundOver = isTeam
       ? !left || t1Alive === 0 || t2Alive === 0
-      : alive.length <= 1 ||
+      : (game === "glass_bridge" ? alive.length === 0 : alive.length <= 1) ||
         !left ||
         ((game === "lava" ||
           game === "rally" ||
@@ -1151,7 +1151,8 @@ export function arena() {
           game === "iceberg" ||
           game === "boulder" ||
           game === "blind_maze" ||
-          game === "dalgona") &&
+          game === "dalgona" ||
+          game === "glass_bridge") &&
           alive.every((p) => p.finishTime));
     if (roundOver) {
       activeTwist = null;

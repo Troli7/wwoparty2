@@ -182,7 +182,8 @@ export type SfxKind =
   | "gala_win"
   | "crunch"
   | "crack"
-  | "tin";
+  | "tin"
+  | "glass";
 export function sfx(kind: SfxKind, pitchJitter = 1) {
   if (!audio || !sfxBus || muted) return;
   const j = pitchJitter * (0.96 + Math.random() * 0.08);
@@ -279,6 +280,12 @@ export function sfx(kind: SfxKind, pitchJitter = 1) {
     case "tin":
       oscVoice(740 * j, 1120 * j, 0.11, 0.065, "triangle", 0, 0.004);
       noiseBurst(0.05, 0.05, 4100 * j, 2.2, "highpass");
+      break;
+    case "glass":
+      noiseBurst(0.24, 0.16, 4200 * j, 0.9, "highpass");
+      oscVoice(2400 * j, 980 * j, 0.15, 0.075, "triangle", 0, 0.002);
+      oscVoice(3100 * j, 1450 * j, 0.18, 0.055, "sine", 0.03, 0.002);
+      oscVoice(1850 * j, 720 * j, 0.2, 0.05, "triangle", 0.06, 0.002);
       break;
   }
 }
@@ -788,6 +795,7 @@ const styleOf: Record<string, Style> = {
   roulette: "tension",
   blind_maze: "tension",
   dalgona: "tension",
+  glass_bridge: "tension",
   watch: "tension",
   beach: "tension",
   team_bomb: "tension",
