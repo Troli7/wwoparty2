@@ -2096,38 +2096,5 @@ export function arena() {
       if (phase !== "play" || !isTactics(game)) return;
       handleTacticsAction(game, live(), shared, id, data, burst);
     },
-    skipToFinal() {
-      if (!challenge || players.length < 2 || phase === "lobby" || phase === "final" || round >= challengeRounds)
-        return;
-      round = challengeRounds - 1;
-      bets.clear();
-      decreeVotes.clear();
-      activeDecree = "";
-      pactPair = null;
-      plannedTwist = null;
-      activeTwist = null;
-      tournament = null;
-      actor = target = -1;
-      left = 0;
-      holder = -1;
-      if (players.every((p) => p.score === 0)) {
-        players.forEach((p, idx) => {
-          p.score = (players.length - idx) * 60;
-        });
-      }
-      council = {
-        step: "milestone",
-        timer: 0,
-        duration: 2.4,
-        pickerId: -1,
-        pickerName: "",
-        options: [],
-        chosen: "",
-        multiplier: 4,
-        announcement: "quad",
-        roundNext: challengeRounds,
-      };
-      enterCouncil("milestone", 2.4);
-    },
   };
 }

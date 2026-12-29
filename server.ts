@@ -249,7 +249,6 @@ io.on("connection", (socket) => {
   socket.on("match", (action, pick) => {
     if (!room || room.game.players[0] !== player) return;
     if (action === "start") room.game.start(pick);
-    if (action === "skip25") room.game.skipToFinal();
     if (action === "lobby" && room.game.status().phase === "final")
       room.game.lobby();
   });

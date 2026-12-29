@@ -360,22 +360,6 @@ function pause(value: boolean) {
     : "Pozostali gracze nadal grają.";
   const roster=$("#admin");
   roster.replaceChildren();
-  if (
-    paused &&
-    state[0]?.id === me &&
-    match?.challenge &&
-    match.phase !== "lobby" &&
-    match.phase !== "final" &&
-    match.round < 25
-  ) {
-    const skipBtn = document.createElement("button");
-    skipBtn.textContent = "⏩ Skocz do 25. rundy (Test)";
-    skipBtn.onclick = () => {
-      socket.emit("match", "skip25");
-      pause(false);
-    };
-    roster.append(skipBtn);
-  }
   if(paused && !solo && state[0]?.id===me)for(const p of state.slice(1)){
     const b=document.createElement("button");
     b.textContent="Wyrzuć · "+(p.name||"Maska "+(p.id+1))+(p.bot?(match?.phase==="lobby"?" (bot)":" (bot/offline)"):"");
