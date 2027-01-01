@@ -73,7 +73,11 @@ export const gates = [
   { x: 3.35, z: -2.55 },
 ];
 
-export const games = Object.keys(rules).filter(g=>g!=="supper") as Game[];
+// Preserve existing deck numbers when new event modules are registered.
+const additions: Game[] = ["death_chairs", "liars_court", "echo_hunt"];
+export const games = (Object.keys(rules) as Game[])
+  .filter(g => g !== "supper" && !additions.includes(g))
+  .concat(additions);
 export const hats = [
   "Kaptur",
   "Korona",

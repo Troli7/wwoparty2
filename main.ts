@@ -14,6 +14,10 @@ import { isFpp, volley } from "./fpp";
 import { isGrand } from "./grandGames";
 import { isParty, keyboardWord } from "./partyGames";
 import { isAction } from "./actionGames";
+import { chairsStopped } from "./chairs";
+import { echoState } from "./echo";
+import { updateLiarsUi, hideLiarsUi } from "./liarsUi";
+import { partySounds } from "./director";
 import { isTactics } from "./tacticsGames";
 import { updateTacticsUi, hideTacticsUi } from "./tacticsUi";
 import { updateDalgonaUi, hideDalgonaUi } from "./dalgonaUi";
@@ -36,6 +40,7 @@ type State = ReturnType<ReturnType<typeof arena>["snapshot"]>;
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
 const input = (s: string) => $(s) as HTMLInputElement;
 const socket = io();
+let privateHand: number[] = [];
 setInterval(() => {
   if (playing && socket.connected) {
     const sent = performance.now();
@@ -197,7 +202,7 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) clear();
 });
-window.addEventListener("contextmenu", clear);
+window.addEventListener("contextmenu", e => { if (!e.defaultPrevented) clear(); });
 window.addEventListener("pointercancel", clear);
 function enter(mode: string) {
   if (pending) return;
@@ -285,6 +290,8 @@ function menu() {
   resultView.revision = -1;
   document.body.classList.remove("racing");
   match = undefined;
+  privateHand = [];
+  hideLiarsUi();
   closet = false;
   wardrobeEl.hidden = true;
   tailorEl.textContent = "Garderoba";
@@ -459,12 +466,20 @@ window.onkeyup = (e) => {
 };
 const isShooter = () =>
   match?.phase === "play" &&
-  (match.game === "fireflies" || match.game === "depot" ||
+  (match.game === "echo_hunt" || match.game === "fireflies" || match.game === "depot" ||
     match.game === "sniper" ||
     match.game === "team_paint" ||
     match.game === "duel");
 renderer.domElement.onpointerleave = () => highlightCard(-1);
+renderer.domElement.oncontextmenu = e => {
+  if (match?.game === "echo_hunt" && match.phase === "play") e.preventDefault();
+};
 renderer.domElement.onpointerdown = (e) => {
+  if (playing && !paused && e.button === 2 && match?.phase === "play" && match.game === "echo_hunt") {
+    e.preventDefault();
+    send("KeyG");
+    return;
+  }
   if (!playing || paused || e.button !== 0 || !configModal.hidden || closet) return;
   if(match?.phase==="council"){
     const c=match.council;
@@ -511,7 +526,7 @@ renderer.domElement.addEventListener("pointermove", (e) => {
         ? e.clientX - lastMouseX
         : 0;
   lastMouseX = e.clientX;
-  if (match?.game === "fireflies" && (dx || e.movementY)) {
+  if ((match?.game === "fireflies" || match?.game === "echo_hunt") && (dx || e.movementY)) {
     socket.emit("input", {keys:[...keys], taps:[], aim:dx*.0023, pitch:-e.movementY*.0023});
     return;
   }
@@ -611,10 +626,35 @@ let activeCategory = "all";
 let useCustomConfig = false;
 
 function gameCategory(id: string) {
-  if (isFpp(id)) return "fpp";
+  if (id === "echo_hunt" || isFpp(id)) return "fpp";
   if (isTeamGame(id)) return "team";
-  if (isChaos(id) || isGrand(id) || isParty(id)) return "chaos";
+  if (
+    isChaos(id) || isGrand(id) || isParty(id) || isAction(id) || isTactics(id) ||
+    id === "death_chairs" || id === "liars_court"
+  )
+    return "chaos";
   return "classic";
+}
+{
+  const counts: Record<string, number> = { all: games.length, classic: 0, chaos: 0, fpp: 0, team: 0 };
+  for (const id of games) counts[gameCategory(id)]++;
+  roundCountInput.max = String(games.length);
+  const allPreset = document.querySelector<HTMLButtonElement>(".cfg-presets button:last-child");
+  if (allPreset) {
+    allPreset.dataset.r = String(games.length);
+    allPreset.textContent = `Wszystkie (${games.length})`;
+  }
+  const labels: Record<string, string> = {
+    all: "Wszystkie",
+    classic: "Klasyczne",
+    chaos: "PvP / Eliminacja",
+    fpp: "FPP",
+    team: "Drużynowe",
+  };
+  document.querySelectorAll<HTMLButtonElement>(".cfg-filters button").forEach((b) => {
+    const cat = b.dataset.cat || "all";
+    if (labels[cat]) b.textContent = `${labels[cat]} (${counts[cat] ?? 0})`;
+  });
 }
 function updateConfigSummary() {
   const r = Math.max(1, Math.min(games.length, Number(roundCountInput.value) || 3));
@@ -803,6 +843,8 @@ function placeLabel(el: HTMLElement, ndcX: number, ndcY: number) {
 }
 function eventScore(p: State[number], m: Match) {
   const s = p.sim!;
+  if (m.game === "death_chairs") return p.out ? "×" : s.progress > 0 ? "✓" : "♫";
+  if (m.game === "liars_court") return p.out ? "×" : s.hp + "♥ · " + s.points + "♠";
   if (isTeamGame(m.game)) {
     if (m.game === "boss_prophunt") return p.team === 2 ? s.hp + " ⚡" : p.out ? "×" : "✓";
     if(m.game==="boss_sniper")return p.team===2?s.points+" ×":Math.max(0,s.hp)+"♥";
@@ -912,7 +954,7 @@ function scoreboard(m: Match) {
   const bomb = m.game === "beach" && m.phase === "play";
   const duration = bomb
     ? fuseTime(state.filter((p) => !p.out).length)
-    : seconds[m.game];
+    : m.game === "echo_hunt" ? (m.elapsed >= 90 ? 15 : 90) : seconds[m.game];
   const remaining = bomb ? m.fuse : m.left;
   clockEl.style.setProperty(
     "--time",
@@ -935,7 +977,7 @@ function scoreboard(m: Match) {
     if (badge.el.className !== cls) badge.el.className = cls;
     if (badge.caption.textContent !== p.name) badge.caption.textContent = p.name;
     const output = badge.output;
-    const value = p.sim
+    const value = m.game === "echo_hunt" ? (p.out ? "×" : "◆") : p.sim
       ? eventScore(p, m)
       : m.game === "castle"
         ? p.out ? "×" : Math.max(0, 3 - p.metric) + "♥"
@@ -1438,6 +1480,7 @@ function display(m: Match) {
                 ["LPM", "Cios"],
               ];
   if(["mill","pulse","castle","beacon","vault"].includes(m.game))controls.push(["LPM","Cios"]);
+  footerEl.hidden = m.phase === "play" && m.game === "liars_court";
   footerEl.innerHTML = controls
     .map(([k, a]) => "<span><kbd>" + k + "</kbd> " + a + "</span>")
     .join("");
@@ -1828,8 +1871,10 @@ socket.on(
     players: State,
     events: { x: number; y: number; z: number; c: number }[],
     status: Match,
+    hand: number[] = [],
   ) => {
     if (!playing) return;
+    privateHand = hand;
     if(status.game==="tron" && status.phase==="play" && status.shared.tiles.length){
       // Packed trail samples are render-only. Physics stays at full precision.
       status.shared.ore=status.shared.tiles.map(v=>({
@@ -1838,6 +1883,7 @@ socket.on(
     }
     const was = state.find((p) => p.id === me),
       now = players.find((p) => p.id === me);
+    partySounds(status, match, now);
     if (status.game === "mill" && was && now && now.metric < was.metric)
       sfx("coin");
     if(status.game==="supper"&&status.phase==="play"&&now?.sim&&was?.sim){
@@ -1883,7 +1929,7 @@ socket.on(
         if (now.sim.charge > was.sim.charge) sfx("parry");
       }
       if (
-        !["lunar", "deep", "stack", "bow", "curl", "shield", "forge", "echo", "boss_dragon", "fishing", "king", "supper"].includes(status.game) &&
+        !["lunar", "deep", "stack", "bow", "curl", "shield", "forge", "echo", "echo_hunt", "boss_dragon", "fishing", "king", "supper"].includes(status.game) &&
         !isFpp(status.game)
       ) {
         if (was.sim.vy <= 0 && now.sim.vy > 4.5) sfx("jump");
@@ -1996,6 +2042,7 @@ function renderState(now: number) {
     if (
       !prev ||
       prev.id !== p.id ||
+      p.echoHidden || prev.echoHidden ||
       p.out ||
       Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) > 2
     ) {
@@ -2021,7 +2068,7 @@ function renderState(now: number) {
 function showCue(m: Match | undefined, p: State[number] | undefined) {
   const aiming =
     m?.phase === "play" &&
-    (m.game === "fireflies" || m.game === "depot" ||
+    ((m.game === "echo_hunt" && !!p && !p.out) || m.game === "fireflies" || m.game === "depot" ||
       m.game === "sniper" ||
       m.game === "team_paint" ||
       m.game === "duel");
@@ -2042,6 +2089,23 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
     }
     else if (p.out)
       text = "OBSERWUJESZ • " + state.filter((q) => !q.out).length + " W GRZE";
+    else if (s && m.game === "echo_hunt") {
+      const field = echoState(m.shared);
+      const event = field?.sudden ? "NAGŁA ŚMIERĆ" : field?.global ? "GLOBALNE ECHO" :
+        s.guard > 0 ? "WIDAĆ CIĘ" : keys.has("ShiftLeft") || keys.has("ShiftRight") ? "SKRADANIE" : "NASŁUCH";
+      text = event + "  ·  " + (s.delay > 0 ? "ŁADOWANIE" : "LPM  KUSZA") +
+        "  ·  " + (s.charge > 0 ? "KAMIEŃ " + Math.ceil(s.charge) + " s" : "PPM  KAMIEŃ");
+      fill = 1 - s.delay / 1.25;
+    }
+    else if (s && m.game === "death_chairs") {
+      const cycle = m.shared.tiles[0] ?? 1;
+      const left = m.shared.tiles[2] ?? 0;
+      text = s.fall ? "ZAPADNIA!" : s.progress > 0 ? "✓  MIEJSCE ZAJĘTE" :
+        chairsStopped(m.shared) ? "STOP!   LPM  USIĄDŹ  ·  SPACJA  ODEPCHNIJ" :
+        "♫  OKRĄŻENIE " + cycle + "  ·  WASD  ZMIENIAJ TEMPO I TOR";
+      if (chairsStopped(m.shared) && !s.progress) fill = left / 3.05;
+    }
+    else if (m.game === "liars_court") text = "";
     else if (s && isFpp(m.game)) {
       if(m.game==="fireflies"){
         text=s.hp?"STRZAŁY  "+s.hp+" / 6":"PRZEŁADOWANIE";
@@ -2473,6 +2537,9 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
       Math.abs(p.sim.vx) < 2 &&
       Math.abs(p.sim.vy) < 2.5,
   );
+  cue.classList.toggle("seat-stop", m?.phase === "play" && m.game === "death_chairs" && m.shared.tiles[1] === 1 && !p?.sim?.progress && !p?.out);
+  cue.classList.toggle("sonar", m?.phase === "play" && m.game === "echo_hunt" && !p?.out);
+  if (m?.game === "liars_court") text = "";
   if (cue.hidden === !!text) cue.hidden = !text;
   if (cue.textContent !== text) cue.textContent = text;
   if (text && cue.style.getPropertyValue("--fill") !== String(fill))
@@ -2491,6 +2558,10 @@ function showCue(m: Match | undefined, p: State[number] | undefined) {
       btn.classList.toggle("picked", cur === idx),
     );
   }
+  if (m?.phase === "play" && m.game === "liars_court" && !paused) {
+    updateLiarsUi(m.shared, state, p?.spectator ? -1 : me, privateHand,
+      data => socket.emit("liars", data));
+  } else hideLiarsUi();
   if (m?.phase !== "play") lastGlassBroken = 0;
   if (m?.phase === "play" && m.game === "dalgona" && !paused) {
     updateDalgonaUi(
@@ -2562,7 +2633,7 @@ const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const focusPoint=new T.Vector3(),upAxis=new T.Vector3(0,1,0);
 const lanes=new Map<number,number>();
 function establishArena(m:Match, now:number){
-  if(m.phase!=="countdown"||reducedMotion.matches)return;
+  if(m.phase!=="countdown"||m.game==="echo_hunt"||reducedMotion.matches)return;
   // The actual gameplay camera determines the centre even on moving tracks.
   const sec=m.elapsed+Math.min(.22,(now-lastPacket)/1000);
   const k=1-T.MathUtils.smoothstep(sec,0,2.52);
@@ -2771,7 +2842,7 @@ renderer.setAnimationLoop((now) => {
     }
     if (
       mode &&
-      (isFpp(mode) ||
+      ((mode === "echo_hunt" && (i === me || p?.echoHidden || local?.out)) || isFpp(mode) ||
        ["curl", "shield", "forge", "echo", "lunar", "bow"].includes(mode))
     ) {
       m.root.visible = m.marker.visible = false;
@@ -2847,7 +2918,8 @@ renderer.setAnimationLoop((now) => {
             : match?.game === "lava"
               ? 0.71
               : 0.69;
-      point.set(p.x, p.y - 0.68 * (1 - size), lanes.get(i) ?? p.z);
+      const seatLift = mode === "liars_court" ? .28 : 0;
+      point.set(p.x, p.y + seatLift - 0.68 * (1 - size), lanes.get(i) ?? p.z);
       m.root.position.lerp(
         point,
         !was || point.distanceTo(m.root.position) > 2
@@ -2889,6 +2961,13 @@ renderer.setAnimationLoop((now) => {
         mode !== "tug"
       ) {
         stepSound(match.phase === "lobby" ? "lobby" : match.game, moveSpeed, now * 0.001);
+      }
+      if ((mode === "death_chairs" && (p.sim?.progress ?? 0) > 0) || mode === "liars_court")
+        m.sit(now * 0.001, false);
+      if (mode === "echo_hunt" || (mode === "death_chairs" && p.sim?.fall)) {
+        m.label.hidden = true;
+        m.marker.visible = false;
+        continue;
       }
       if (p.trail && was && dt > 0) {
         const prev = trailPrev.get(i);

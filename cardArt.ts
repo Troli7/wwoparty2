@@ -3,6 +3,9 @@ import { isTeamGame } from "./teamGames";
 import { isFpp } from "./fpp";
 
 export function suit(id:Game){
+  if(id==="echo_hunt")return ["#77f1ff","#10436c","FPP","◎"];
+  if(id==="liars_court")return ["#ffda82","#762538","BLEF","♠"];
+  if(id==="death_chairs")return ["#ffd28c","#8f273e","REFLEKS","♫"];
   if(id.startsWith("boss_"))return ["#ff7957","#721c25","1 VS RESZTA","♛"];
   if(isTeamGame(id))return ["#67efc3","#055348","DRUŻYNY","⚑"];
   if(isFpp(id)||/sniper|laser|tron|pulse|lunar|magnet|keyboard/.test(id))return ["#72eaff","#123876",isFpp(id)?"FPP":"TECHNIKA","✧"];

@@ -17,6 +17,9 @@ import { isPartyTeam } from "./partyTeamGames";
 import { partyTeamStage } from "./partyTeamArt";
 import { isAction } from "./actionGames";
 import { actionStage } from "./actionArt";
+import { echoStage } from "./echoArt";
+import { liarsStage } from "./liarsArt";
+import { chairsStage } from "./chairsArt";
 import { isTactics } from "./tacticsGames";
 import { tacticsStage } from "./tacticsArt";
 import { barriers as barrierLayout, getCrates } from "./events";
@@ -231,6 +234,9 @@ function build(mode: Mode, root: T.Group): Frame {
   if (isParty(mode)) return partyStage(mode, root);
   if (isPartyTeam(mode)) return partyTeamStage(mode, root);
   if (isAction(mode)) return actionStage(mode, root);
+  if (mode === "echo_hunt") return echoStage(root);
+  if (mode === "liars_court") return liarsStage(root);
+  if (mode === "death_chairs") return chairsStage(root);
   if (isTactics(mode)) return tacticsStage(mode, root);
   if (mode === "vault") {
     const tiles = Array.from({ length: 48 }, (_, i) => {
@@ -911,7 +917,7 @@ export function eventView(
   if (!cache.has(mode)) {
     const root = group(scene);
     const draw = build(mode, root),
-      extra = mode==="supper" || isFpp(mode) ? () => {} : scenery(mode, root);
+      extra = ["supper", "liars_court", "echo_hunt", "death_chairs"].includes(mode) || isFpp(mode) ? () => {} : scenery(mode, root);
     cache.set(mode, {
       root,
       draw: (...args) => {
@@ -921,7 +927,7 @@ export function eventView(
     });
   }
   const local =
-    players.find((p) => p.id === id && !p.out) ??
+    players.find((p) => p.id === id && (!p.out || mode === "echo_hunt")) ??
     players.find((p) => !p.out) ??
     players[0];
   const venue = cache.get(mode)!;

@@ -1,3 +1,6 @@
+import { spawnEcho, simulateEcho } from "./echo";
+import { spawnLiars, simulateLiars } from "./liars";
+import { spawnChairs, simulateChairs } from "./chairs";
 import { reposition } from "./combat";
 import {supper,supperSpawn} from "./supper";
 import { isFpp, spawnFpp, simulateFpp } from "./fpp";
@@ -106,6 +109,9 @@ export function pilot(game: EventId, i: number, n: number, team = 0, sideSize = 
   if (isParty(game)) spawnParty(game, s, i, n);
   if (isPartyTeam(game)) spawnPartyTeam(game, s, team, i, n, sideSize);
   if (isAction(game)) spawnAction(game, s, i, n);
+  if (game === "echo_hunt") spawnEcho(s, i, n);
+  if (game === "death_chairs") spawnChairs(s, i, n);
+  if (game === "liars_court") spawnLiars(s, i, n);
   if (isTactics(game)) spawnTactics(game, s, i, n, team);
   return s;
 }
@@ -150,6 +156,9 @@ export function simulate<P extends Driver>(
   if (isParty(game)) return simulateParty(game, players, shots, t, seed, field, fx);
   if (isPartyTeam(game)) return simulatePartyTeam(game, players, shots, t, seed, field, fx);
   if (isAction(game)) return simulateAction(game, players, shots, t, seed, field, fx);
+  if (game === "echo_hunt") return simulateEcho(players, shots, t, seed, field, fx);
+  if (game === "death_chairs") return simulateChairs(players, t, seed, field, fx);
+  if (game === "liars_court") return simulateLiars(players, t, seed, field, fx);
   if (isTactics(game)) return simulateTactics(game, players, shots, t, seed, field, fx);
   const air = false;
   for (const p of players) {

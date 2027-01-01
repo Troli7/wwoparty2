@@ -1,0 +1,203 @@
+.lc-court {
+  --lc-gold: #ffda84;
+  --lc-width: clamp(48px, 8.3vh, 68px);
+  --lc-gap: clamp(5px, 1vh, 9px);
+  position: fixed;
+  z-index: 15;
+  bottom: max(1.7vh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(96vw, 674px);
+  padding: 8px 16px 13px;
+  color: #fff3d4;
+  border: 1px solid #d5ab6699;
+  border-radius: 17px;
+  background: linear-gradient(115deg, #341a2af5, #171328fa 51%, #161122fa);
+  box-shadow: inset 0 0 0 4px #120e1c, inset 0 0 0 5px #f4cf8836, 0 8px 36px #080415a6;
+  text-align: center;
+  font: 800 14px/1.2 "Nunito", "Segoe UI", sans-serif;
+  pointer-events: auto;
+}
+.lc-court.lc-mine {
+  border-color: var(--lc-gold);
+  box-shadow: inset 0 0 0 4px #120e1c, inset 0 0 0 5px #f4cf8877, 0 0 23px #ffae3455;
+}
+.lc-top, .lc-controls {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) 134px;
+  align-items: center;
+  column-gap: var(--lc-gap);
+}
+.lc-top { min-height: 48px; }
+.lc-controls {
+  border-top: 1px solid #f1c98738;
+  margin-top: 5px;
+  padding-top: 13px;
+}
+.lc-caption {
+  font-size: 10px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #ead4bb;
+}
+.lc-goal, .lc-health { border-right: 1px solid #f0c87735; }
+.lc-rank {
+  color: var(--lc-gold);
+  font: bold 23px/1.2 Georgia, serif;
+}
+.lc-hearts {
+  color: #ff7284;
+  font: 22px/1.25 Georgia, serif;
+  letter-spacing: 2px;
+}
+.lc-title, .lc-claim {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lc-title {
+  color: #fff7e2;
+  font: 400 clamp(18px, 2.8vh, 23px)/1.14 "Lilita One", "Segoe UI", sans-serif;
+}
+.lc-mine .lc-title { color: var(--lc-gold); }
+.lc-claim { color: #e4d7de; font-size: 13px; margin-top: 2px; }
+.lc-clock {
+  font: 800 16px/1.3 "Nunito", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--lc-gold);
+  background: #07060e6b;
+  padding-top: 5px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.lc-clock::after {
+  content: "";
+  display: block;
+  background: currentColor;
+  margin-top: 4px;
+  height: 3px;
+  transform-origin: left;
+  transform: scaleX(var(--remaining));
+  transition: transform .08s linear;
+}
+.lc-urgent { color: #ff7884; }
+.lc-hand, .lc-reveal {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--lc-gap);
+}
+.lc-court button {
+  touch-action: manipulation;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  transition: transform .15s, filter .15s, box-shadow .15s;
+}
+.lc-court button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.lc-court button:enabled:hover { filter: brightness(1.09); }
+.lc-court button:disabled { cursor: default; }
+.lc-court .lc-card {
+  position: relative;
+  width: var(--lc-width);
+  min-width: 0;
+  height: auto;
+  aspect-ratio: .74;
+  border-radius: 7px;
+  border: 2px solid #e8ceb1;
+  background: linear-gradient(145deg, #fffcf0, #f8e4bf);
+  box-shadow: inset 0 0 0 2px #fff3d8, inset 0 0 0 3px #8f644f59, 0 4px 7px #04030bb3;
+  color: #29233d;
+}
+.lc-card[data-rank="1"] { color: #92293b; }
+.lc-card[data-rank="2"] { color: #1b5975; }
+.lc-card[data-rank="3"] { color: #7b2c88; background: linear-gradient(140deg, #fff4f5, #efc9ff); }
+.lc-card svg {
+  position: absolute;
+  top: 28%;
+  left: 23%;
+  width: 54%;
+  fill: currentColor;
+}
+.lc-index {
+  position: absolute;
+  top: 4%;
+  left: 10%;
+  font: bold calc(var(--lc-width) * .3)/1 Georgia, serif;
+}
+.lc-face {
+  position: absolute;
+  bottom: 8%;
+  width: 100%;
+  text-transform: uppercase;
+  font-size: calc(var(--lc-width) * .165);
+  letter-spacing: .045em;
+}
+.lc-card.lc-match::after {
+  content: "✓";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  color: #fff;
+  background: #147461;
+  width: 14px;
+  border-radius: 50%;
+  font: bold 10px/14px "Segoe UI", sans-serif;
+}
+.lc-court .lc-card:enabled:hover { transform: translateY(-4px); }
+.lc-court .lc-card[aria-pressed=true]:enabled {
+  transform: translateY(-8px);
+  border-color: #ffda68;
+  box-shadow: 0 0 0 2px #ffa72d, 0 0 16px #fdb447ab;
+}
+.lc-actions { display: grid; gap: 7px; }
+.lc-actions button {
+  border-radius: 8px;
+  width: 100%;
+  height: clamp(34px, 5vh, 42px);
+  font-weight: 900;
+}
+.lc-actions .lc-play {
+  border: 1px solid #ffebbc;
+  color: #381b16;
+  background: linear-gradient(#ffe69e, #f2b557);
+  box-shadow: 0 3px #926028;
+}
+.lc-actions .lc-check {
+  border: 1px solid #ff9684;
+  background: linear-gradient(#b23952, #881f40);
+  box-shadow: 0 3px #5b112c;
+}
+.lc-actions button:disabled { filter: saturate(.55); opacity: .57; }
+.lc-actions button:active:enabled { transform: translateY(2px); }
+.lc-reveal { --lc-width: 36px; gap: 4px; perspective: 300px; }
+.lc-reveal .lc-card { animation: lc-flip .34s ease-out; }
+.lc-reveal .lc-false { border-color: #ff4d5c; box-shadow: 0 0 8px #ff374b; }
+@keyframes lc-flip { from { transform: rotateY(-100deg); } }
+@media (max-width: 630px) {
+  .lc-court { padding: 7px 10px 11px; --lc-width: min(10vw, 60px); --lc-gap: 4px; }
+  .lc-top { grid-template-columns: 64px minmax(0, 1fr) 76px; }
+  .lc-controls { grid-template-columns: minmax(0, 1fr) min(29vw, 120px); }
+  .lc-health { display: none; }
+  .lc-rank { font-size: 18px; }
+  .lc-claim { white-space: normal; font-size: 11px; overflow-wrap: anywhere; }
+  .lc-face { font-size: max(7px, calc(var(--lc-width) * .16)); }
+  .lc-card.lc-match::after { width: 10px; font-size: 8px; line-height: 10px; }
+  .lc-actions button { font-size: clamp(10px, 3vw, 13px); }
+  .lc-reveal { --lc-width: 26px; gap: 1px; }
+  .lc-reveal .lc-face { display: none; }
+}
+@media (max-height: 540px) {
+  .lc-court { bottom: 3px; padding-block: 4px 8px; --lc-width: min(9vw, 43px); }
+  .lc-top { min-height: 38px; }
+  .lc-title, .lc-rank { font-size: 16px; }
+  .lc-claim { font-size: 11px; }
+  .lc-controls { padding-top: 7px; margin-top: 2px; }
+  .lc-actions { gap: 4px; }
+  .lc-actions button { height: 28px; }
+  .lc-court .lc-card[aria-pressed=true]:enabled { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-court button, .lc-clock::after { transition: none; }
+  .lc-reveal .lc-card { animation: none; }
+}

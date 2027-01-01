@@ -53,6 +53,18 @@ export const events = {
   ...partyTeamRules,
   ...actionRules,
   ...tacticsRules,
+  death_chairs: [
+    "Muzyczne Krzesła Śmierci",
+    "Krąż wokół krzeseł. Kiedy gramofon zamilknie i zapali się STOP, zajmij wolne miejsce. Możesz odepchnąć stojącego rywala. Kto zostanie bez krzesła, odpada!",
+  ],
+  liars_court: [
+    "Sąd Kłamców",
+    "Zagraj 1–3 zakryte karty jako wskazaną figurę lub sprawdź poprzednika. Joker pasuje zawsze. Przyłapany kłamca lub fałszywy oskarżyciel traci życie. Pozbądź się kart jako pierwszy!",
+  ],
+  echo_hunt: [
+    "Łowcy Echa",
+    "W ciemności trop rywali po falach dźwięku. Jeden bełt eliminuje. Po 45 s globalne echo zdradza pozycje, po 60 s arena się kurczy. Po 90 s ocalali walczą w świetle przez maks. 15 s.",
+  ],
   traffic: [
     "Godzina szczytu",
     "Przenieś przesyłkę przez sześć pasów ruchu do złotej strefy. Po dostawie zawróć. Wygrywa największa liczba dostaw, potem dystans do celu.",
@@ -91,6 +103,9 @@ export const guides: Record<EventId, [string, string][]> = {
   ...partyTeamControls,
   ...actionControls,
   ...tacticsControls,
+  death_chairs: [["WASD", "Ruch"], ["LPM", "Usiądź"], ["Spacja", "Odepchnij"]],
+  liars_court: [["LPM", "Wybierz karty"], ["Zagraj", "Wyłóż"], ["Sprawdzam", "Odkryj blef"]],
+  echo_hunt: [["WASD", "Ruch"], ["Shift", "Skradanie"], ["LPM", "Strzał"], ["PPM", "Kamień"], ["Spacja", "Skok"]],
   traffic: [
     ["WASD", "Bieg"],
     ["Shift", "Zryw"],
@@ -130,6 +145,9 @@ export const tips = {
   ...partyTeamTips,
   ...actionTips,
   ...tacticsTips,
+  death_chairs: "Popychaj dopiero po sygnale STOP. Siedzący gracze są bezpieczni.",
+  liars_court: "Ostatnie zagranie też można sprawdzić. Po 90 s liczą się życia, potem mniej kart.",
+  echo_hunt: "Rzut kamieniem imituje krok. Twój strzał zdradza pozycję, więc od razu zmień kryjówkę.",
   traffic: "Po uderzeniu wracasz na chodnik. Użyj LPM lub Shift, by zepchnąć rywali pod koła!",
   stack:
     "Lina kołysze się coraz szybciej. Nie czekaj zbyt długo, po 3,2 s chwytak sam puści.",
@@ -152,6 +170,9 @@ export const duration = {
   ...partyTeamTimes,
   ...actionTimes,
   ...tacticsTimes,
+  death_chairs: 90,
+  liars_court: 90,
+  echo_hunt: 105, // Includes the optional 15-second sudden death.
   traffic: 52,
   stack: 48,
   depot: 60,

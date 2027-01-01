@@ -1,3 +1,5 @@
+import { echoState, echoVisible } from "./echo";
+import { liarsHand } from "./liars";
 import { maxPlayers } from "./capacity";
 import { games, hats, scarves, suits, packs, trails, victories, playerColors, type Game } from "./rules";
 import { createServer } from "node:http";
@@ -69,7 +71,7 @@ function makeCode() {
   ).join("");
 }
 const allowed = new Set(
-  "KeyW KeyA KeyS KeyD KeyQ KeyE ArrowUp ArrowLeft ArrowDown ArrowRight Space ShiftLeft ShiftRight KeyF".split(
+  "KeyW KeyA KeyS KeyD KeyQ KeyE ArrowUp ArrowLeft ArrowDown ArrowRight Space ShiftLeft ShiftRight KeyF KeyG".split(
     " ",
   ),
 );
@@ -91,6 +93,7 @@ io.on("connection", (socket) => {
     player=p;
     token=randomUUID();
     seats.set(token,{room:r,code,player:p,socketId:socket.id});
+    socket.data.wwPlayer = p;
     socket.join(code);
     r.lastKey="";
     socket.emit("entered",{code,id:p.id,solo:r.solo,lan,token});
@@ -265,6 +268,10 @@ io.on("connection", (socket) => {
     if (room && player && data && typeof data === "object")
       room.game.dalgonaUpdate(player.id, data);
   });
+  socket.on("liars", (data) => {
+    if (room && player && data && typeof data === "object")
+      room.game.submitCards(player.id, data);
+  });
   socket.on("tactics", (data) => {
     if (room && player && data && typeof data === "object" && typeof data.action === "string")
       room.game.tacticsAction(player.id, data);
@@ -346,6 +353,36 @@ setInterval(() => {
         const tiles=status.shared.ore.map(o=>
           (Math.round((o.z+32)*64)<<16)|(Math.round((o.x+32)*64)<<4)|(o.index&15));
         status.shared={...status.shared,ore:[],tiles};
+      }
+      // Hidden information must never be serialized into the room-wide packet.
+      if ((status.game === "liars_court" || status.game === "echo_hunt") &&
+          (phase === "intro" || phase === "countdown" || phase === "play")) {
+        const roster = game.snapshot();
+        const events = game.effects.splice(0);
+        const hidden = roster.map(p => ({
+          ...p, x: 0, y: 0, z: 0, sim: undefined, face: 0, speed: 0, echoHidden: true,
+        }));
+        for (const socketId of io.sockets.adapter.rooms.get(code) ?? []) {
+          const peer = io.sockets.sockets.get(socketId);
+          if (!peer) continue;
+          const target = important ? peer : peer.volatile;
+          const { id, out } = peer.data.wwPlayer as Player;
+          if (status.game === "liars_court") {
+            const hand = phase === "play" && !out ? liarsHand(status.shared, id) : [];
+            target.emit("state", roster, events, status, hand);
+          } else {
+            const visible = roster.map((p, index) =>
+              p.id === id || (phase === "play" && !out && !p.out &&
+                echoVisible(status.shared, id, p.id)) ? p : hidden[index]);
+            // Positional cues come from the public wave list, never generic particles.
+            const echo = echoState(status.shared);
+            const shared = out && echo
+              ? { ...status.shared, echo: { ...echo, visible: [], waves: [] } }
+              : status.shared;
+            target.emit("state", visible, [], { ...status, shared, bullets: [] });
+          }
+        }
+        continue;
       }
       const target = important ? io.to(code) : io.to(code).volatile;
       target.emit(

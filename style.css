@@ -2491,3 +2491,37 @@ body[data-twist="mirror"] #twist-banner { color: #e6bfff; }
 @media (prefers-reduced-motion: reduce) {
   .tc-result, .tc-digital.tc-danger { animation: none }
 }
+
+#cue.seat-stop {
+  background: linear-gradient(105deg, #71152a, #a41f28 55%, #69172d);
+  border: 1px solid #ff9a79;
+  color: #fff3da;
+  font-size: clamp(12px, 1.15vw, 18px);
+  font-weight: 900;
+  border-radius: 6px;
+  box-shadow: 0 5px 25px #ae102d73;
+}
+#cue.sonar {
+  border: 1px solid #59ddff61;
+  border-radius: 5px;
+  color: #a4f6ff;
+  background: #041520e0;
+  font-variant-numeric: tabular-nums;
+}
+#cue.sonar::after { background: #70ebff }
+body[data-phase="play"]:has(.lc-court) #roster {
+  top: 3%;
+  bottom: auto;
+  width: min(81vw, 146vh);
+  gap: .6%;
+}
+body[data-phase="play"]:has(.lc-court) #roster output {
+  font: 800 clamp(10px, 1.65vh, 17px) "Nunito", sans-serif;
+  white-space: nowrap;
+}
+body[data-phase="play"]:has(.lc-court) #roster i { height: 110% }
+body[data-phase="play"]:has(.lc-court) #roster .local:before { top: -12px }
+@media (max-width: 800px) {
+  body[data-phase="play"]:has(.lc-court) #roster { width: 76vw; }
+  body[data-phase="play"]:has(.lc-court) #roster i { display: none; }
+}

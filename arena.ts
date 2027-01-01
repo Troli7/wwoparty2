@@ -20,6 +20,7 @@ import {
   type TwistId,
   type TournamentState,
 } from "./challenge";
+import { liarsAction, liarsDone } from "./liars";
 import { isFpp } from "./fpp";
 import { lobbyRadius, springs, tokenAt } from "./rules";
 import { initBoard, board } from "./festival";
@@ -400,15 +401,15 @@ export function arena() {
     // Team & 1vAll games are now allowed during betray! Only mask & court restrict them.
     const pool=games.filter(g=>!usedGames.includes(g)&&
       !(["mask","court"].includes(special(round+1)??"")&&isTeamGame(g))&&
-      !(special(round+1)==="mask"&&["depot","sniper","fireflies","ronin","sunflight","driftshaft","duel","climb","fishing","lava","corsairs","balloon","deep","rally","stack","tron","bumper","curl","shield","forge","echo","lunar","bow","beach"].includes(g))&&
+      !(special(round+1)==="mask"&&["echo_hunt","liars_court","depot","sniper","fireflies","ronin","sunflight","driftshaft","duel","climb","fishing","lava","corsairs","balloon","deep","rally","stack","tron","bumper","curl","shield","forge","echo","lunar","bow","beach"].includes(g))&&
       !(needDuel&&reserve.length<=3&&reserve.includes(g)));
     if (count !== 3 || pool.length <= 3) return shuffle([...pool]).slice(0, count);
     // Category-balanced 3-card draw so all game types (team/1vAll, FPP, chaos/grand, classic/party) appear regularly!
     const buckets: Game[][] = [
       shuffle(pool.filter((g) => isTeamGame(g))),
-      shuffle(pool.filter((g) => isFpp(g))),
+      shuffle(pool.filter((g) => isFpp(g) || g === "echo_hunt")),
       shuffle(pool.filter((g) => isChaos(g) || isGrand(g))),
-      shuffle(pool.filter((g) => !isTeamGame(g) && !isFpp(g) && !isChaos(g) && !isGrand(g))),
+      shuffle(pool.filter((g) => !isTeamGame(g) && !isFpp(g) && g !== "echo_hunt" && !isChaos(g) && !isGrand(g))),
     ].filter((b) => b.length > 0);
     shuffle(buckets);
     const chosen: Game[] = [];
@@ -575,6 +576,7 @@ export function arena() {
     if (
       challenge &&
       !inTournament &&
+      !["death_chairs", "liars_court", "echo_hunt"].includes(game) &&
       special() !== "glove" &&
       Math.random() < 0.32
     ) {
@@ -1148,7 +1150,8 @@ export function arena() {
     const t2Alive = isTeam ? alive.filter((p) => p.team === 2).length : 0;
     const roundOver = isTeam
       ? !left || t1Alive === 0 || t2Alive === 0
-      : (game === "glass_bridge" ? alive.length === 0 : alive.length <= 1) ||
+      : (game === "liars_court" && liarsDone(shared)) ||
+        (game === "glass_bridge" ? alive.length === 0 : alive.length <= 1) ||
         !left ||
         ((game === "lava" ||
           game === "rally" ||
@@ -1562,7 +1565,8 @@ export function arena() {
       coins,
       round,
       game,
-      left: Math.ceil(left),
+      // Keep one continuous simulation clock while showing two distinct countdowns.
+      left: Math.ceil(game === "echo_hunt" && phase === "play" && left > 15 ? left - 15 : left),
       radius,
       shrinking: space.factor > space.target,
       holder,
@@ -1961,6 +1965,7 @@ export function arena() {
       return {
         id: p.id,
         name: mask?"":p.name,
+        echoHidden: undefined as boolean | undefined,
         team: p.team,
         hat: mask?3:p.hat,
         suit: mask?2:p.suit,
@@ -2088,6 +2093,10 @@ export function arena() {
         p.finishTime = Math.max(0.1, seconds[game] - left);
         burst({ x: s.x, y: 1.4, z: s.z }, 0xffdc42);
       }
+    },
+    submitCards(id: number, data: unknown) {
+      if (phase === "play" && game === "liars_court" && !paused)
+        liarsAction(live(), shared, id, data);
     },
     tacticsAction(
       id: number,

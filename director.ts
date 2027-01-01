@@ -1,4 +1,6 @@
 import * as T from "three";
+import { echoState } from "./echo";
+import { chairsStopped } from "./chairs";
 import { camera, ambience, type Match } from "./world";
 import { seatPosition, TABLE_TOP } from "./councilArt";
 import type { arena } from "./arena";
@@ -105,7 +107,7 @@ function noiseBurst(
   freq: number,
   q = 1.2,
   filterType: BiquadFilterType = "bandpass",
-  bus: GainNode | undefined = sfxBus,
+  bus: AudioNode | undefined = sfxBus,
   delay = 0,
   endFreq?: number,
 ) {
@@ -136,7 +138,7 @@ function oscVoice(
   type: OscillatorType = "triangle",
   delay = 0,
   attack = 0.008,
-  bus: GainNode | undefined = sfxBus,
+  bus: AudioNode | undefined = sfxBus,
 ) {
   if (!audio || !bus || muted || from <= 20 || to <= 20) return;
   const now = audio.currentTime + delay;
@@ -727,7 +729,7 @@ function voice(
   gain.gain.linearRampToValueAtTime(volume, now + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
   osc.connect(gain);
-  gain.connect(musicBus);
+  gain.connect(danceBus ?? musicBus);
   osc.start(now);
   osc.stop(now + duration + 0.02);
 }
@@ -807,6 +809,7 @@ const styleOf: Record<string, Style> = {
   demolition: "tension",
   boss_prophunt: "tension",
   bounty_hunt: "tension",
+  liars_court: "tension",
   roulette_gun: "tension",
   defuse: "tension",
   auction: "tension",
@@ -920,6 +923,67 @@ const themes: Record<
   },
 };
 
+// The gramophone needs an instant cut even while a note is ringing.
+let danceBus: GainNode | undefined;
+let lastWave = 0;
+export function partySounds(m: Match, prev: Match | undefined, player?: Cast[number]) {
+  const running = m.phase === "play";
+  const same = prev?.phase === "play" && prev.game === m.game && prev.revision === m.revision;
+  if (!same) lastWave = 0;
+  if (!running || m.game !== "death_chairs" || chairsStopped(m.shared)) {
+    if (danceBus && audio) {
+      danceBus.gain.setTargetAtTime(0, audio.currentTime, .003);
+      const old = danceBus;
+      setTimeout(() => old.disconnect(), 80);
+      danceBus = undefined;
+    }
+  }
+  if (!running || !audio || !sfxBus || muted) return;
+  const a = m.shared.tiles;
+  const old = same ? prev.shared.tiles : [];
+  if (m.game === "death_chairs" && old[1] !== a[1]) {
+    if (a[1] === 1) {
+      noiseBurst(.1, .14, 3400, .8, "bandpass", sfxBus, 0, 170);
+      oscVoice(815, 170, .11, .063, "sawtooth");
+    } else if (a[1] === 2) {
+      oscVoice(146, 34, .6, .11);
+      noiseBurst(.34, .2, 710, .8, "lowpass", sfxBus, .05, 127);
+    }
+  }
+  if (m.game === "liars_court") {
+    if ((a[6] === 2 || a[6] === 3) && a[6] !== old[6]) {
+      for (const delay of [.32, .41]) {
+        oscVoice(220, 48, .19, delay === .32 ? .21 : .08, "triangle", delay);
+        noiseBurst(.12, .13, 1180, 1, "bandpass", sfxBus, delay, 340);
+      }
+    } else if (a[2] !== old[2] && a[5] > 0) {
+      noiseBurst(.16, .08, 2300, .82, "bandpass", sfxBus, 0, 6200);
+    }
+  }
+  if (m.game !== "echo_hunt" || !player?.sim || player.out) return;
+  const field = echoState(m.shared);
+  if (!field) return;
+  const previous = same ? echoState(prev.shared) : undefined;
+  if (field.global && !previous?.global) oscVoice(195, 1150, .67, .058, "sine");
+  if (field.sudden && !previous?.sudden) oscVoice(95, 475, .48, .095, "triangle");
+  const yaw = player.sim.angle;
+  for (const wave of field.waves) {
+    if (wave.id <= lastWave) continue;
+    lastWave = wave.id;
+    if (field.t - wave.t > .3) continue;
+    const dx = wave.x - player.x, dz = wave.z - player.z;
+    const dist = Math.max(.25, Math.hypot(dx, dz));
+    const pan = audio.createStereoPanner();
+    pan.pan.value = Math.max(-1, Math.min(1, (dx * Math.cos(yaw) + dz * Math.sin(yaw)) / dist));
+    pan.connect(sfxBus);
+    const v = wave.owner === player.id ? .065 : .19 / (1 + dist * .155);
+    const shot = wave.kind === "shot", jump = wave.kind === "jump";
+    noiseBurst(shot ? .21 : .105, v, shot ? 4400 : 810, .75, "bandpass", pan, 0, shot ? 460 : 180);
+    oscVoice(shot ? 760 : jump ? 150 : 220, shot ? 125 : 64, .16, v * .86, "triangle", 0, .003, pan);
+    noiseBurst(.19, v * .36, 1180, 1.5, "bandpass", pan, .116, 500);
+  }
+}
+
 let lastBeat = "";
 function music(m: Match, t: number) {
   if (m.phase === "council") {
@@ -1011,6 +1075,32 @@ function music(m: Match, t: number) {
     return;
   }
 
+  if (m.game === "echo_hunt") return; // Listen for steps and decoys.
+  if (m.game === "death_chairs") {
+    if (chairsStopped(m.shared) || !audio || !musicBus) return;
+    if (!danceBus) {
+      danceBus = audio.createGain();
+      danceBus.connect(musicBus);
+    }
+    const cycle = m.shared.tiles[0] ?? 1;
+    const beat = Math.floor(Math.max(0, m.elapsed - (m.shared.tiles[3] ?? 0)) * (4.25 + .16 * cycle));
+    const key = "waltz/" + cycle + "/" + beat;
+    if (lastBeat === key) return;
+    lastBeat = key;
+    const root = [50, 46, 53, 45][Math.floor(beat / 6) % 4];
+    const third = root === 50 ? 3 : 4;
+    if (beat % 6 === 0) {
+      voice(hz(root - 12), .42, .067, "triangle");
+      voice(hz(root), .28, .035);
+    } else if (beat % 2 === 0) {
+      voice(hz(root + third), .16, .036);
+      voice(hz(root + 7), .16, .03);
+    }
+    const pitch = [12, 19, 12 + third, 7, 14, 12 + third][beat % 6];
+    voice(hz(root + pitch), .27, .046, "triangle", .006);
+    voice(hz(root + pitch + 12), .12, .011, "sine", .003);
+    return;
+  }
   const style = m.game==="supper" ? (m.elapsed<45?"rush":m.elapsed<90?"tension":"epic") : styleOf[m.game] ?? "party";
   const theme = themes[style];
   const urgent = m.left > 0 && m.left <= 10 ? 1.12 : 1;
